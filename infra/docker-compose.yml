@@ -7,14 +7,19 @@
 #   - rybbit-postgres   (internal only)
 #   - rybbit-clickhouse (internal only)
 #   - rybbit-redis      (internal only)
-#   - geoipupdate       (profile: geoip; updates shared GeoLite2-City.mmdb volume)
+#   - geoipupdate       (internal only; downloads/updates GeoLite2-City.mmdb)
+#
+# All persistent state is stored locally under ../data/ (gitignored):
+#   ../data/gatus              -> Gatus SQLite DB (gatus.db)
+#   ../data/geoip              -> MaxMind GeoLite2-City.mmdb (mounted :ro in rybbit-backend)
+#   ../data/rybbit/postgres    -> PostgreSQL data directory
+#   ../data/rybbit/redis       -> Redis AOF persistence
+#   ../data/rybbit/clickhouse  -> ClickHouse data directory
 #
 # Usage:
 #   cp infra/.env.example infra/.env
-#   # Fill in secrets in infra/.env
-#   docker compose -f infra/docker-compose.yml up -d
-#   # After adding MaxMind credentials to infra/.env:
-#   docker compose -f infra/docker-compose.yml --profile geoip up -d
+#   # Fill in secrets & MaxMind credentials in infra/.env
+#   docker compose --env-file infra/.env -f infra/docker-compose.yml up -d
 
 services:
   gatus:
@@ -27,7 +32,7 @@ services:
       GATUS_CONFIG_PATH: /config/config.yaml
     volumes:
       - ./gatus-config.yaml:/config/config.yaml:ro
-      - gatus_data:/data
+      - ../data/gatus:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
     mem_limit: 256m
@@ -38,7 +43,6 @@ services:
   geoipupdate:
     image: ghcr.io/maxmind/geoipupdate:v7.1.0
     container_name: nibmg-geoipupdate
-    profiles: ["geoip"]
     restart: unless-stopped
     environment:
       GEOIPUPDATE_ACCOUNT_ID: ${GEOIPUPDATE_ACCOUNT_ID:?Set GEOIPUPDATE_ACCOUNT_ID in infra/.env}
@@ -46,7 +50,7 @@ services:
       GEOIPUPDATE_EDITION_IDS: ${GEOIPUPDATE_EDITION_IDS:-GeoLite2-City}
       GEOIPUPDATE_FREQUENCY: ${GEOIPUPDATE_FREQUENCY:-72}
     volumes:
-      - geoip_data:/usr/share/GeoIP
+      - ../data/geoip:/usr/share/GeoIP
     mem_limit: 128m
     pids_limit: 64
     networks:
@@ -61,7 +65,7 @@ services:
       POSTGRES_USER: ${RYBBIT_POSTGRES_USER:-rybbit}
       POSTGRES_PASSWORD: ${RYBBIT_POSTGRES_PASSWORD:?Set RYBBIT_POSTGRES_PASSWORD in infra/.env}
     volumes:
-      - rybbit_postgres_data:/var/lib/postgresql/data
+      - ../data/rybbit/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${RYBBIT_POSTGRES_USER:-rybbit} -d ${RYBBIT_POSTGRES_DB:-analytics}"]
       interval: 10s
@@ -76,9 +80,9 @@ services:
     image: redis:7.4-alpine
     container_name: nibmg-rybbit-redis
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}"]
     volumes:
-      - rybbit_redis_data:/data
+      - ../data/rybbit/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}", "ping"]
       interval: 10s
@@ -99,7 +103,7 @@ services:
       CLICKHOUSE_PASSWORD: ${RYBBIT_CLICKHOUSE_PASSWORD:?Set RYBBIT_CLICKHOUSE_PASSWORD in infra/.env}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     volumes:
-      - rybbit_clickhouse_data:/var/lib/clickhouse
+      - ../data/rybbit/clickhouse:/var/lib/clickhouse
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
       interval: 10s
@@ -142,7 +146,7 @@ services:
       REDIS_PASSWORD: ${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}
       GEOIP_DB_PATH: /usr/share/GeoIP/GeoLite2-City.mmdb
     volumes:
-      - geoip_data:/usr/share/GeoIP:ro
+      - ../data/geoip:/usr/share/GeoIP:ro
     mem_limit: 512m
     pids_limit: 128
     networks:
@@ -166,13 +170,6 @@ services:
     pids_limit: 128
     networks:
       - infra_net
-
-volumes:
-  gatus_data:
-  geoip_data:
-  rybbit_postgres_data:
-  rybbit_redis_data:
-  rybbit_clickhouse_data:
 
 networks:
   infra_net:

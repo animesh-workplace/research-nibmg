@@ -67,11 +67,23 @@ sudo rm -f /var/www/maintenance/dbgenvoc.flag
 
 ## 3. Starting Shared Infrastructure (`infra/`)
 
-The `infra/` stack runs Gatus (`/status`), Rybbit (`/rybbit`, backed by internal Postgres, Redis, and ClickHouse), and an optional MaxMind `geoipupdate` service (`--profile geoip`) that refreshes `GeoLite2-City.mmdb` into a shared volume mounted read-only by Rybbit.
+The `infra/` stack runs Gatus (`/status`), Rybbit (`/rybbit`, backed by internal Postgres, Redis, and ClickHouse), and MaxMind `geoipupdate` (refreshes `GeoLite2-City.mmdb` every 72h, mounted read-only into Rybbit).
+
+All persistent databases, GeoIP files, and host Nginx logs/cache are stored locally under `data/` (gitignored) so state survives container restarts and recreates:
+
+| Local Path | Used By | Contents |
+| :--- | :--- | :--- |
+| `data/gatus/` | Gatus | `gatus.db` (SQLite health history) |
+| `data/geoip/` | `geoipupdate` → `rybbit-backend` (`:ro`) | `GeoLite2-City.mmdb` |
+| `data/rybbit/postgres/` | Rybbit Postgres | User/site metadata |
+| `data/rybbit/redis/` | Rybbit Redis | AOF persistence |
+| `data/rybbit/clickhouse/` | Rybbit ClickHouse | Analytics event store |
+| `data/nginx/logs/` | Host Nginx | `access.log`, `error.log` |
+| `data/nginx/cache/` | Host Nginx | `portals_cache` proxy cache |
 
 ```bash
 cp infra/.env.example infra/.env
-# Edit infra/.env and set real passwords and RYBBIT_BETTER_AUTH_SECRET
+# Edit infra/.env with real secrets and MaxMind GEOIPUPDATE_ACCOUNT_ID / GEOIPUPDATE_LICENSE_KEY
 docker compose --env-file infra/.env -f infra/docker-compose.yml up -d
 ```
 
@@ -79,30 +91,6 @@ Validate the Compose configuration before applying changes:
 
 ```bash
 docker compose --env-file infra/.env.example -f infra/docker-compose.yml config --quiet
-```
-
-### GeoLite2-City.mmdb Setup (MaxMind)
-
-MaxMind requires a free account and license key to download `GeoLite2-City.mmdb`:
-
-1. Create a free GeoLite2 account at https://www.maxmind.com/en/geolite2/signup.
-2. In the MaxMind portal, go to **Manage License Keys** → **Generate new license key**, and note your **Account ID** and **License Key**.
-3. Put both values into `infra/.env`:
-   ```dotenv
-   GEOIPUPDATE_ACCOUNT_ID=<your-account-id>
-   GEOIPUPDATE_LICENSE_KEY=<your-license-key>
-   ```
-4. Start the `geoipupdate` container (auto-downloads and refreshes every 72h into the shared `geoip_data` volume):
-   ```bash
-   docker compose --env-file infra/.env -f infra/docker-compose.yml --profile geoip up -d
-   docker compose -f infra/docker-compose.yml restart rybbit-backend
-   ```
-
-Alternatively, if you already downloaded `GeoLite2-City.mmdb` manually from the MaxMind web portal, copy it directly into the `geoip_data` Docker volume:
-
-```bash
-docker run --rm -v infra_geoip_data:/usr/share/GeoIP -v "$PWD:/src:ro" alpine:3.21 cp /src/GeoLite2-City.mmdb /usr/share/GeoIP/GeoLite2-City.mmdb
-docker compose -f infra/docker-compose.yml restart rybbit-backend
 ```
 
 ## 4. Adding a New Portal (4-Step Checklist)

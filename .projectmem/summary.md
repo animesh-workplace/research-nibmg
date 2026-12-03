@@ -14,6 +14,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Independent portal repos under portals/ are gitignored (portals/* with !portals/.gitkeep); each portal manages its own Git repo and docker-compose.yml while this ops repo manages host Nginx, maintenance pages, and shared infra/. [.gitignore]
 - Shared infra/docker-compose.yml pins all container image tags (no :latest), enforces mem_limit and pids_limit on every service, keeps Rybbit Postgres/ClickHouse internal-only, and shares GeoLite2-City.mmdb from geoipupdate to rybbit-backend via a read-only named volume. [infra/docker-compose.yml]
 - dbGENVOC host Nginx snippet supports both automatic 502/503/504 outage fallback and zero-reload planned maintenance via /var/www/maintenance/dbgenvoc.flag, serving /var/www/maintenance/dbgenvoc.html with HTTP 503, Retry-After: 300, and Cache-Control: no-store. [nginx/portals.d/dbgenvoc.conf]
+- All persistent data for infra services and host Nginx is stored locally under gitignored data/ (data/gatus, data/geoip, data/rybbit/{postgres,redis,clickhouse}, data/nginx/{logs,cache}) via host bind mounts so state survives container restarts and recreates. [infra/docker-compose.yml]
 
 ## Notes
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
@@ -27,12 +28,12 @@ Replace this placeholder with a concise description of what this project does, w
 - `infra/.env.example`
 - `infra/.env`
 - `nginx/main.conf`
-- `portals/.gitkeep`
 - `docker-compose.yml`
-- `/var/www/maintenance/dbgenvoc.flag`
+- `portals/.gitkeep`
 - `/var/www/maintenance/dbgenvoc.html`
-- `README.md`
+- `/var/www/maintenance/dbgenvoc.flag`
 - `portals/dbgenvoc_v1/.env`
+- `README.md`
 
 ## Open questions
 - None logged yet.
