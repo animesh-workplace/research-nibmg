@@ -149,7 +149,7 @@ services:
     ports:
       - "127.0.0.1:8010:3001"
     environment:
-      NODE_ENV: production
+      NODE_ENV: ${RYBBIT_NODE_ENV:-production}
       PORT: "3001"
       BASE_URL: ${RYBBIT_BASE_URL:-https://portals.nibmg.ac.in}
       BETTER_AUTH_SECRET: ${RYBBIT_BETTER_AUTH_SECRET:?Set RYBBIT_BETTER_AUTH_SECRET in infra/.env}

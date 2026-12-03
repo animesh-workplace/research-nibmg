@@ -26,6 +26,7 @@ Replace this placeholder with a concise description of what this project does, w
 - infra/.env is gitignored and not committed; only infra/.env.example is tracked with placeholder secrets. [infra/.env.example]
 - Rybbit v2.9.2 ships with a built-in GeoIP database (ASN + City) and also supports MaxMind GeoLite2-City.mmdb auto-updates via once MaxMind credentials are added to infra/.env. [infra/docker-compose.yml]
 - Prebuilt Rybbit v2.9.2 requires a root-origin server block (no /rybbit subpath) routing /api/ to 127.0.0.1:8010 and / to 127.0.0.1:3010; wired on 127.0.0.1:8089 in infra/nginx/main.conf for local access (use a subdomain like analytics.nibmg.ac.in in production). [infra/nginx/main.conf]
+- RYBBIT_BASE_URL must match the browser access origin (e.g. http://10.10.6.80 or https://portals.nibmg.ac.in). Set RYBBIT_NODE_ENV=development when accessing over plain HTTP LAN IP so Better Auth omits Secure on session cookies (use production under HTTPS). Nginx forwards root public/ asset paths... [infra/nginx/portals.d/rybbit.conf]
 
 ## Key files
 - `infra/docker-compose.yml`
@@ -40,10 +41,14 @@ Replace this placeholder with a concise description of what this project does, w
 - `/var/www/maintenance/dbgenvoc.flag`
 - `README.md`
 - `portals/dbgenvoc_v1/.env`
-- `infra/manage.sh`
 - `infra/nginx/portals.d`
+- `infra/manage.sh`
 - `infra/rybbit-client/Dockerfile`
 - `Next.js`
+- `/countries.geojson`
+- `//10.10.6.80`
+- `infra/nginx/portals.d/rybbit.conf`
+- `//portals.nibmg.ac.in`
 
 ## Open questions
 - None logged yet.
