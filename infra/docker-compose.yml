@@ -25,6 +25,7 @@ services:
   gatus:
     image: twinproduction/gatus:v5.38.0
     container_name: nibmg-gatus
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     restart: unless-stopped
     ports:
       - "127.0.0.1:${GATUS_PORT:-8090}:8080"
@@ -43,6 +44,7 @@ services:
   geoipupdate:
     image: ghcr.io/maxmind/geoipupdate:v7.1.0
     container_name: nibmg-geoipupdate
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     restart: unless-stopped
     environment:
       GEOIPUPDATE_ACCOUNT_ID: ${GEOIPUPDATE_ACCOUNT_ID:?Set GEOIPUPDATE_ACCOUNT_ID in infra/.env}
@@ -59,6 +61,7 @@ services:
   rybbit-postgres:
     image: postgres:17.4-alpine
     container_name: nibmg-rybbit-postgres
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${RYBBIT_POSTGRES_DB:-analytics}
@@ -66,6 +69,7 @@ services:
       POSTGRES_PASSWORD: ${RYBBIT_POSTGRES_PASSWORD:?Set RYBBIT_POSTGRES_PASSWORD in infra/.env}
     volumes:
       - ../data/rybbit/postgres:/var/lib/postgresql/data
+      - /etc/passwd:/etc/passwd:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${RYBBIT_POSTGRES_USER:-rybbit} -d ${RYBBIT_POSTGRES_DB:-analytics}"]
       interval: 10s
@@ -79,6 +83,7 @@ services:
   rybbit-redis:
     image: redis:7.4-alpine
     container_name: nibmg-rybbit-redis
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}"]
     volumes:
@@ -96,6 +101,7 @@ services:
   rybbit-clickhouse:
     image: clickhouse/clickhouse-server:25.4-alpine
     container_name: nibmg-rybbit-clickhouse
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     restart: unless-stopped
     environment:
       CLICKHOUSE_DB: ${RYBBIT_CLICKHOUSE_DB:-analytics}
@@ -104,6 +110,7 @@ services:
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     volumes:
       - ../data/rybbit/clickhouse:/var/lib/clickhouse
+      - ../data/rybbit/clickhouse-logs:/var/log/clickhouse-server
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
       interval: 10s
