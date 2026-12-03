@@ -17,6 +17,7 @@ Replace this placeholder with a concise description of what this project does, w
 - All persistent data for infra services and host Nginx is stored locally under gitignored data/ (data/gatus, data/geoip, data/rybbit/{postgres,redis,clickhouse}, data/nginx/{logs,cache}) via host bind mounts so state survives container restarts and recreates. [infra/docker-compose.yml]
 - All data-writing infra containers (gatus, geoipupdate, rybbit-postgres, rybbit-redis, rybbit-clickhouse) run as HOST_UID:HOST_GID (default 1000:1000) so all local data/ files stay owned by the host user. Postgres mounts /etc/passwd:ro and ClickHouse mounts data/rybbit/clickhouse-logs. [infra/docker-compose.yml]
 - Added outer Nginx container (nibmg-nginx, network_mode: host, 127.0.0.1:8088) mounting infra/nginx/portals.d:ro and infra/nginx/maintenance:ro, plus pixi run infra-sync-portals [--prune] to collect portal snippets/maintenance pages as regular 0644 files, run nginx -t inside nibmg-nginx, and... [infra/manage.sh]
+- Outer nibmg-nginx container now listens publicly on port 80 (IPv4 + IPv6) as the primary reverse proxy (host nginx stopped); dedicated Rybbit root-origin block remains on 127.0.0.1:8089. [infra/nginx/main.conf]
 
 ## Notes
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
@@ -30,16 +31,16 @@ Replace this placeholder with a concise description of what this project does, w
 - `nginx/portals.d/dbgenvoc.conf`
 - `infra/.env.example`
 - `infra/.env`
+- `infra/nginx/main.conf`
 - `nginx/main.conf`
 - `portals/.gitkeep`
 - `docker-compose.yml`
 - `/var/www/maintenance/dbgenvoc.html`
 - `/var/www/maintenance/dbgenvoc.flag`
-- `portals/dbgenvoc_v1/.env`
 - `README.md`
+- `portals/dbgenvoc_v1/.env`
 - `infra/manage.sh`
 - `infra/nginx/portals.d`
-- `infra/nginx/main.conf`
 
 ## Open questions
 - None logged yet.
