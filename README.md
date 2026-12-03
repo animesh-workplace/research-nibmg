@@ -91,10 +91,17 @@ pixi run infra-up
 Other helper tasks (all resolve `HOST_USER` → `HOST_UID:HOST_GID` dynamically):
 
 ```bash
-pixi run infra-status      # Check container status & loopback endpoints
-pixi run infra-down        # Stop the shared infra stack
-pixi run infra-sync-owner  # Re-sync data/ ownership if switching HOST_USER
-pixi run infra-validate    # Validate docker-compose.yml (no secrets required)
+pixi run infra-status        # Check container status & loopback endpoints
+pixi run infra-sync-portals  # Sync portal Nginx snippets + maintenance pages & reload nibmg-nginx
+pixi run infra-down          # Stop the shared infra stack
+pixi run infra-sync-owner    # Re-sync data/ ownership if switching HOST_USER
+pixi run infra-validate      # Validate docker-compose.yml (no secrets required)
+```
+
+To also remove stale portal `.conf` files from `infra/nginx/portals.d/` (preserving shared `gatus.conf`, `rybbit.conf`, and `insacog-datahub.conf`):
+
+```bash
+pixi run infra-sync-portals --prune
 ```
 
 ## 4. Adding a New Portal (4-Step Checklist)

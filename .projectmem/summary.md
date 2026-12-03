@@ -16,6 +16,7 @@ Replace this placeholder with a concise description of what this project does, w
 - dbGENVOC host Nginx snippet supports both automatic 502/503/504 outage fallback and zero-reload planned maintenance via /var/www/maintenance/dbgenvoc.flag, serving /var/www/maintenance/dbgenvoc.html with HTTP 503, Retry-After: 300, and Cache-Control: no-store. [nginx/portals.d/dbgenvoc.conf]
 - All persistent data for infra services and host Nginx is stored locally under gitignored data/ (data/gatus, data/geoip, data/rybbit/{postgres,redis,clickhouse}, data/nginx/{logs,cache}) via host bind mounts so state survives container restarts and recreates. [infra/docker-compose.yml]
 - All data-writing infra containers (gatus, geoipupdate, rybbit-postgres, rybbit-redis, rybbit-clickhouse) run as HOST_UID:HOST_GID (default 1000:1000) so all local data/ files stay owned by the host user. Postgres mounts /etc/passwd:ro and ClickHouse mounts data/rybbit/clickhouse-logs. [infra/docker-compose.yml]
+- Added outer Nginx container (nibmg-nginx, network_mode: host, 127.0.0.1:8088) mounting infra/nginx/portals.d:ro and infra/nginx/maintenance:ro, plus pixi run infra-sync-portals [--prune] to collect portal snippets/maintenance pages as regular 0644 files, run nginx -t inside nibmg-nginx, and... [infra/manage.sh]
 
 ## Notes
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
@@ -31,10 +32,12 @@ Replace this placeholder with a concise description of what this project does, w
 - `nginx/main.conf`
 - `docker-compose.yml`
 - `portals/.gitkeep`
-- `/var/www/maintenance/dbgenvoc.flag`
 - `/var/www/maintenance/dbgenvoc.html`
-- `README.md`
+- `/var/www/maintenance/dbgenvoc.flag`
 - `portals/dbgenvoc_v1/.env`
+- `README.md`
+- `infra/manage.sh`
+- `infra/nginx/portals.d`
 
 ## Open questions
 - None logged yet.

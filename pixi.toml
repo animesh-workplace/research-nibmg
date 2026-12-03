@@ -10,6 +10,7 @@ infra-up = "bash infra/manage.sh up"
 infra-down = "bash infra/manage.sh down"
 infra-status = "bash infra/manage.sh status"
 infra-sync-owner = "bash infra/manage.sh sync-owner"
+infra-sync-portals = "bash infra/manage.sh sync-portals"
 infra-validate = "bash infra/manage.sh validate"
 
 [dependencies]
