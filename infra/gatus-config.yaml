@@ -49,26 +49,26 @@ endpoints:
   #     - "[STATUS] == 200"
 
   # ---------------------------------------------------------------------------
-  # Uncomment when Rybbit analytics is enabled
+  # Shared Infrastructure — Rybbit Analytics
   # ---------------------------------------------------------------------------
-  # - name: Rybbit Analytics (API)
-  #   group: Shared Infrastructure
-  #   url: "http://rybbit-backend:3001/api/health"
-  #   interval: 60s
-  #   headers:
-  #     User-Agent: "Gatus/1.0"
-  #   client:
-  #     timeout: 10s
-  #   conditions:
-  #     - "[STATUS] == 200"
-  #
-  # - name: Rybbit Analytics (UI)
-  #   group: Shared Infrastructure
-  #   url: "http://rybbit-client:3002/rybbit"
-  #   interval: 60s
-  #   headers:
-  #     User-Agent: "Gatus/1.0"
-  #   client:
-  #     timeout: 10s
-  #   conditions:
-  #     - "[STATUS] == 200"
+  - name: Rybbit Analytics (API)
+    group: Shared Infrastructure
+    url: "http://rybbit-backend:3001/api/health"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: Rybbit Analytics (UI)
+    group: Shared Infrastructure
+    url: "http://rybbit-client:3002/"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
