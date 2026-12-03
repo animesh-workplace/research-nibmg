@@ -1,0 +1,74 @@
+# Gatus Health Check Configuration for NIBMG Research Portals
+# Mounted read-only into nibmg-gatus at /config/config.yaml
+
+storage:
+  type: sqlite
+  path: /data/gatus.db
+
+ui:
+  title: NIBMG Research Portals — Status
+  header: NIBMG Research Portals
+
+endpoints:
+  - name: dbGENVOC
+    group: Research Portals
+    # Reaches host Nginx via host.docker.internal (or use http://host.docker.internal:8001/dbgenvoc/api/health.php
+    # to probe the dbGENVOC container directly, bypassing host Nginx maintenance mode).
+    url: "http://host.docker.internal/dbgenvoc/api/health.php"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+
+  # ---------------------------------------------------------------------------
+  # Uncomment when INSACOG DataHub is deployed
+  # ---------------------------------------------------------------------------
+  # - name: INSACOG DataHub (Web)
+  #   group: Research Portals
+  #   url: "http://host.docker.internal/insacog-datahub/"
+  #   interval: 60s
+  #   headers:
+  #     User-Agent: "Gatus/1.0"
+  #   client:
+  #     timeout: 10s
+  #   conditions:
+  #     - "[STATUS] == 200"
+  #
+  # - name: INSACOG DataHub (API)
+  #   group: Research Portals
+  #   url: "http://host.docker.internal/insacog-datahub/api/health"
+  #   interval: 60s
+  #   headers:
+  #     User-Agent: "Gatus/1.0"
+  #   client:
+  #     timeout: 10s
+  #   conditions:
+  #     - "[STATUS] == 200"
+
+  # ---------------------------------------------------------------------------
+  # Uncomment when Rybbit analytics is enabled
+  # ---------------------------------------------------------------------------
+  # - name: Rybbit Analytics (API)
+  #   group: Shared Infrastructure
+  #   url: "http://rybbit-backend:3001/api/health"
+  #   interval: 60s
+  #   headers:
+  #     User-Agent: "Gatus/1.0"
+  #   client:
+  #     timeout: 10s
+  #   conditions:
+  #     - "[STATUS] == 200"
+  #
+  # - name: Rybbit Analytics (UI)
+  #   group: Shared Infrastructure
+  #   url: "http://rybbit-client:3002/rybbit"
+  #   interval: 60s
+  #   headers:
+  #     User-Agent: "Gatus/1.0"
+  #   client:
+  #     timeout: 10s
+  #   conditions:
+  #     - "[STATUS] == 200"

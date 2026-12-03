@@ -1,0 +1,153 @@
+# Shared Infrastructure Stack for NIBMG Research Portals
+#
+# Services:
+#   - gatus             (127.0.0.1:8090)  -> /status
+#   - rybbit-client     (127.0.0.1:3010)  -> /rybbit
+#   - rybbit-backend    (127.0.0.1:8010)  -> /rybbit/api
+#   - rybbit-postgres   (internal only)
+#   - rybbit-clickhouse (internal only)
+#   - geoipupdate       (internal only; updates shared GeoLite2-City.mmdb volume)
+#
+# Usage:
+#   cp infra/.env.example infra/.env
+#   # Fill in secrets in infra/.env
+#   docker compose -f infra/docker-compose.yml up -d
+
+services:
+  gatus:
+    image: twinproduction/gatus:v5.16.0
+    container_name: nibmg-gatus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GATUS_PORT:-8090}:8080"
+    environment:
+      GATUS_CONFIG_PATH: /config/config.yaml
+    volumes:
+      - ./gatus-config.yaml:/config/config.yaml:ro
+      - gatus_data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 256m
+    pids_limit: 128
+    networks:
+      - infra_net
+
+  geoipupdate:
+    image: ghcr.io/maxmind/geoipupdate:v7.1.0
+    container_name: nibmg-geoipupdate
+    restart: unless-stopped
+    environment:
+      GEOIPUPDATE_ACCOUNT_ID: ${GEOIPUPDATE_ACCOUNT_ID:?Set GEOIPUPDATE_ACCOUNT_ID in infra/.env}
+      GEOIPUPDATE_LICENSE_KEY: ${GEOIPUPDATE_LICENSE_KEY:?Set GEOIPUPDATE_LICENSE_KEY in infra/.env}
+      GEOIPUPDATE_EDITION_IDS: ${GEOIPUPDATE_EDITION_IDS:-GeoLite2-City}
+      GEOIPUPDATE_FREQUENCY: ${GEOIPUPDATE_FREQUENCY:-72}
+    volumes:
+      - geoip_data:/usr/share/GeoIP
+    mem_limit: 128m
+    pids_limit: 64
+    networks:
+      - infra_net
+
+  rybbit-postgres:
+    image: postgres:17.4-alpine
+    container_name: nibmg-rybbit-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${RYBBIT_POSTGRES_DB:-analytics}
+      POSTGRES_USER: ${RYBBIT_POSTGRES_USER:-rybbit}
+      POSTGRES_PASSWORD: ${RYBBIT_POSTGRES_PASSWORD:?Set RYBBIT_POSTGRES_PASSWORD in infra/.env}
+    volumes:
+      - rybbit_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RYBBIT_POSTGRES_USER:-rybbit} -d ${RYBBIT_POSTGRES_DB:-analytics}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+    pids_limit: 128
+    networks:
+      - infra_net
+
+  rybbit-clickhouse:
+    image: clickhouse/clickhouse-server:25.4-alpine
+    container_name: nibmg-rybbit-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: ${RYBBIT_CLICKHOUSE_DB:-analytics}
+      CLICKHOUSE_USER: ${RYBBIT_CLICKHOUSE_USER:-rybbit}
+      CLICKHOUSE_PASSWORD: ${RYBBIT_CLICKHOUSE_PASSWORD:?Set RYBBIT_CLICKHOUSE_PASSWORD in infra/.env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - rybbit_clickhouse_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1536m
+    pids_limit: 256
+    networks:
+      - infra_net
+
+  rybbit-backend:
+    image: ghcr.io/rybbit-io/rybbit-backend:v1.7.0
+    container_name: nibmg-rybbit-backend
+    restart: unless-stopped
+    depends_on:
+      rybbit-postgres:
+        condition: service_healthy
+      rybbit-clickhouse:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8010:3001"
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      BASE_URL: ${RYBBIT_BASE_URL:-https://portals.nibmg.ac.in/rybbit}
+      BETTER_AUTH_SECRET: ${RYBBIT_BETTER_AUTH_SECRET:?Set RYBBIT_BETTER_AUTH_SECRET in infra/.env}
+      DISABLE_SIGNUP: ${RYBBIT_DISABLE_SIGNUP:-true}
+      POSTGRES_HOST: rybbit-postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${RYBBIT_POSTGRES_DB:-analytics}
+      POSTGRES_USER: ${RYBBIT_POSTGRES_USER:-rybbit}
+      POSTGRES_PASSWORD: ${RYBBIT_POSTGRES_PASSWORD:?Set RYBBIT_POSTGRES_PASSWORD in infra/.env}
+      CLICKHOUSE_HOST: http://rybbit-clickhouse:8123
+      CLICKHOUSE_DB: ${RYBBIT_CLICKHOUSE_DB:-analytics}
+      CLICKHOUSE_USER: ${RYBBIT_CLICKHOUSE_USER:-rybbit}
+      CLICKHOUSE_PASSWORD: ${RYBBIT_CLICKHOUSE_PASSWORD:?Set RYBBIT_CLICKHOUSE_PASSWORD in infra/.env}
+      GEOIP_DB_PATH: /usr/share/GeoIP/GeoLite2-City.mmdb
+    volumes:
+      - geoip_data:/usr/share/GeoIP:ro
+    mem_limit: 512m
+    pids_limit: 128
+    networks:
+      - infra_net
+
+  rybbit-client:
+    image: ghcr.io/rybbit-io/rybbit-client:v1.7.0
+    container_name: nibmg-rybbit-client
+    restart: unless-stopped
+    depends_on:
+      - rybbit-backend
+    ports:
+      - "127.0.0.1:3010:3002"
+    environment:
+      NODE_ENV: production
+      PORT: "3002"
+      NEXT_PUBLIC_BACKEND_URL: ${RYBBIT_BASE_URL:-https://portals.nibmg.ac.in/rybbit}/api
+      NEXT_PUBLIC_DISABLE_SIGNUP: ${RYBBIT_DISABLE_SIGNUP:-true}
+      NEXT_PUBLIC_MAPBOX_TOKEN: ${RYBBIT_MAPBOX_TOKEN:-}
+    mem_limit: 512m
+    pids_limit: 128
+    networks:
+      - infra_net
+
+volumes:
+  gatus_data:
+  geoip_data:
+  rybbit_postgres_data:
+  rybbit_clickhouse_data:
+
+networks:
+  infra_net:
+    driver: bridge

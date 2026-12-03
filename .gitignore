@@ -1,0 +1,41 @@
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# Independent portal repositories (each maintains its own Git repo)
+portals/*
+!portals/.gitkeep
+
+# Legacy archival backups (e.g. old SQL dumps)
+old/
+
+# Environment files & secrets
+.env
+.env.*
+infra/.env
+!.env.example
+!infra/.env.example
+secrets/
+*.pem
+*.key
+*.p12
+
+# Runtime data, GeoIP databases, SQLite files, logs, and maintenance flags
+*.mmdb
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+*.flag
+data/
+
+# projectmem local watcher runtime files (keep events.jsonl, summary.md, plan.md tracked)
+.projectmem/watch.pid
+.projectmem/watch.log
+
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json
