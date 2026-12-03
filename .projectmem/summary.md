@@ -6,7 +6,8 @@ _Last updated: 2026-12-03_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
-- No issues logged yet.
+- [DONE] #0002 rybbit-backend fails ClickHouse auth as 'default' user when CLICKHOUSE_USER is set to 'rybbit' [infra/docker-compose.yml] (fixed)
+- [DONE] #0001 nibmg-rybbit-clickhouse aborts on startup: BackgroundSchedulePool requests 512 threads but pids_limit was 256 [infra/docker-compose.yml] (fixed)
 
 ## Decisions
 - Single host Nginx reverse proxy (nginx/main.conf + portals.d/*.conf) routes all portals; all upstream services bind strictly to 127.0.0.1 only. Port registry: dbgenvoc=8001 (/dbgenvoc), insacog-datahub=3002/8002 (/insacog-datahub, /insacog-datahub/api), rybbit=3010/8010 (/rybbit, /rybbit/api)... [nginx/main.conf]
@@ -18,19 +19,20 @@ Replace this placeholder with a concise description of what this project does, w
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
 - Initial scaffold validated: docker compose --env-file infra/.env.example -f infra/docker-compose.yml config --quiet and nginx -t both pass cleanly. Live containers are untouched. [infra/docker-compose.yml]
 - infra/.env is gitignored and not committed; only infra/.env.example is tracked with placeholder secrets. [infra/.env.example]
+- Rybbit v2.9.2 ships with a built-in GeoIP database (ASN + City) and also supports MaxMind GeoLite2-City.mmdb auto-updates via once MaxMind credentials are added to infra/.env. [infra/docker-compose.yml]
 
 ## Key files
 - `infra/docker-compose.yml`
 - `nginx/portals.d/dbgenvoc.conf`
 - `infra/.env.example`
+- `infra/.env`
 - `nginx/main.conf`
 - `portals/.gitkeep`
 - `docker-compose.yml`
 - `/var/www/maintenance/dbgenvoc.flag`
 - `/var/www/maintenance/dbgenvoc.html`
-- `portals/dbgenvoc_v1/.env`
 - `README.md`
-- `infra/.env`
+- `portals/dbgenvoc_v1/.env`
 
 ## Open questions
 - None logged yet.

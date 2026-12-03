@@ -6,16 +6,19 @@
 #   - rybbit-backend    (127.0.0.1:8010)  -> /rybbit/api
 #   - rybbit-postgres   (internal only)
 #   - rybbit-clickhouse (internal only)
-#   - geoipupdate       (internal only; updates shared GeoLite2-City.mmdb volume)
+#   - rybbit-redis      (internal only)
+#   - geoipupdate       (profile: geoip; updates shared GeoLite2-City.mmdb volume)
 #
 # Usage:
 #   cp infra/.env.example infra/.env
 #   # Fill in secrets in infra/.env
 #   docker compose -f infra/docker-compose.yml up -d
+#   # After adding MaxMind credentials to infra/.env:
+#   docker compose -f infra/docker-compose.yml --profile geoip up -d
 
 services:
   gatus:
-    image: twinproduction/gatus:v5.16.0
+    image: twinproduction/gatus:v5.38.0
     container_name: nibmg-gatus
     restart: unless-stopped
     ports:
@@ -35,6 +38,7 @@ services:
   geoipupdate:
     image: ghcr.io/maxmind/geoipupdate:v7.1.0
     container_name: nibmg-geoipupdate
+    profiles: ["geoip"]
     restart: unless-stopped
     environment:
       GEOIPUPDATE_ACCOUNT_ID: ${GEOIPUPDATE_ACCOUNT_ID:?Set GEOIPUPDATE_ACCOUNT_ID in infra/.env}
@@ -68,13 +72,30 @@ services:
     networks:
       - infra_net
 
+  rybbit-redis:
+    image: redis:7.4-alpine
+    container_name: nibmg-rybbit-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}"]
+    volumes:
+      - rybbit_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 256m
+    pids_limit: 64
+    networks:
+      - infra_net
+
   rybbit-clickhouse:
     image: clickhouse/clickhouse-server:25.4-alpine
     container_name: nibmg-rybbit-clickhouse
     restart: unless-stopped
     environment:
       CLICKHOUSE_DB: ${RYBBIT_CLICKHOUSE_DB:-analytics}
-      CLICKHOUSE_USER: ${RYBBIT_CLICKHOUSE_USER:-rybbit}
+      CLICKHOUSE_USER: default
       CLICKHOUSE_PASSWORD: ${RYBBIT_CLICKHOUSE_PASSWORD:?Set RYBBIT_CLICKHOUSE_PASSWORD in infra/.env}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     volumes:
@@ -85,18 +106,20 @@ services:
       timeout: 5s
       retries: 5
     mem_limit: 1536m
-    pids_limit: 256
+    pids_limit: 1024
     networks:
       - infra_net
 
   rybbit-backend:
-    image: ghcr.io/rybbit-io/rybbit-backend:v1.7.0
+    image: ghcr.io/rybbit-io/rybbit-backend:v2.9.2
     container_name: nibmg-rybbit-backend
     restart: unless-stopped
     depends_on:
       rybbit-postgres:
         condition: service_healthy
       rybbit-clickhouse:
+        condition: service_healthy
+      rybbit-redis:
         condition: service_healthy
     ports:
       - "127.0.0.1:8010:3001"
@@ -113,8 +136,10 @@ services:
       POSTGRES_PASSWORD: ${RYBBIT_POSTGRES_PASSWORD:?Set RYBBIT_POSTGRES_PASSWORD in infra/.env}
       CLICKHOUSE_HOST: http://rybbit-clickhouse:8123
       CLICKHOUSE_DB: ${RYBBIT_CLICKHOUSE_DB:-analytics}
-      CLICKHOUSE_USER: ${RYBBIT_CLICKHOUSE_USER:-rybbit}
       CLICKHOUSE_PASSWORD: ${RYBBIT_CLICKHOUSE_PASSWORD:?Set RYBBIT_CLICKHOUSE_PASSWORD in infra/.env}
+      REDIS_HOST: rybbit-redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${RYBBIT_REDIS_PASSWORD:?Set RYBBIT_REDIS_PASSWORD in infra/.env}
       GEOIP_DB_PATH: /usr/share/GeoIP/GeoLite2-City.mmdb
     volumes:
       - geoip_data:/usr/share/GeoIP:ro
@@ -124,7 +149,7 @@ services:
       - infra_net
 
   rybbit-client:
-    image: ghcr.io/rybbit-io/rybbit-client:v1.7.0
+    image: ghcr.io/rybbit-io/rybbit-client:v2.9.2
     container_name: nibmg-rybbit-client
     restart: unless-stopped
     depends_on:
@@ -146,6 +171,7 @@ volumes:
   gatus_data:
   geoip_data:
   rybbit_postgres_data:
+  rybbit_redis_data:
   rybbit_clickhouse_data:
 
 networks:
