@@ -1,0 +1,444 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 940" width="1600" height="940">
+  <defs>
+    <style>
+      .sans { font-family: "Inter", "DejaVu Sans", "Liberation Sans", -apple-system, BlinkMacSystemFont, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", monospace; }
+    </style>
+
+    <!-- Soft card shadow -->
+    <filter id="shadow" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="shadow-sm" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+
+    <!-- Arrowhead markers -->
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#4F46E5"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#D97706"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#64748B"/>
+    </marker>
+
+    <!-- Reusable cylinder icon (28x34) -->
+    <g id="db-icon-slate">
+      <path d="M 0 6 L 0 26 C 0 30 28 30 28 26 L 28 6" fill="#F1F5F9" stroke="#475569" stroke-width="1.8"/>
+      <ellipse cx="14" cy="6" rx="14" ry="4.5" fill="#E2E8F0" stroke="#475569" stroke-width="1.8"/>
+      <path d="M 0 15.5 C 0 19.5 28 19.5 28 15.5" fill="none" stroke="#64748B" stroke-width="1.2"/>
+    </g>
+    <g id="db-icon-emerald">
+      <path d="M 0 5.5 L 0 23 C 0 26.5 24 26.5 24 23 L 24 5.5" fill="#ECFDF5" stroke="#059669" stroke-width="1.6"/>
+      <ellipse cx="12" cy="5.5" rx="12" ry="4" fill="#D1FAE5" stroke="#059669" stroke-width="1.6"/>
+      <path d="M 0 14 C 0 17.5 24 17.5 24 14" fill="none" stroke="#10B981" stroke-width="1.1"/>
+    </g>
+    <g id="db-icon-indigo">
+      <path d="M 0 5.5 L 0 23 C 0 26.5 24 26.5 24 23 L 24 5.5" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.6"/>
+      <ellipse cx="12" cy="5.5" rx="12" ry="4" fill="#E0E7FF" stroke="#4F46E5" stroke-width="1.6"/>
+      <path d="M 0 14 C 0 17.5 24 17.5 24 14" fill="none" stroke="#6366F1" stroke-width="1.1"/>
+    </g>
+    <g id="db-icon-amber">
+      <path d="M 0 5.5 L 0 23 C 0 26.5 24 26.5 24 23 L 24 5.5" fill="#FFFBEB" stroke="#D97706" stroke-width="1.6"/>
+      <ellipse cx="12" cy="5.5" rx="12" ry="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.6"/>
+      <path d="M 0 14 C 0 17.5 24 17.5 24 14" fill="none" stroke="#F59E0B" stroke-width="1.1"/>
+    </g>
+  </defs>
+
+  <!-- Canvas background -->
+  <rect width="1600" height="940" fill="#F8FAFC"/>
+  <!-- Subtle dot grid -->
+  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+    <circle cx="2" cy="2" r="0.9" fill="#CBD5E1" opacity="0.45"/>
+  </pattern>
+  <rect width="1600" height="940" fill="url(#dots)"/>
+
+  <!-- ==================== HEADER ==================== -->
+  <text x="36" y="48" class="sans" font-size="27" font-weight="800" fill="#0F172A" letter-spacing="-0.4">NIBMG Research Portals — Live Server Architecture</text>
+  <text x="36" y="74" class="sans" font-size="14" font-weight="500" fill="#475569">Single Host Domain (portals.nibmg.ac.in)  •  Loopback-Only Upstreams (127.0.0.1)  •  Isolated Docker Bridge Networks</text>
+
+  <!-- Live status legend top-right -->
+  <g transform="translate(1270, 30)">
+    <rect x="0" y="0" width="294" height="40" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2"/>
+    <circle cx="20" cy="20" r="5" fill="#10B981"/>
+    <text x="32" y="24" class="sans" font-size="12" font-weight="600" fill="#334155">Active Service</text>
+    <line x1="138" y1="20" x2="164" y2="20" stroke="#64748B" stroke-width="1.8" stroke-dasharray="4 3"/>
+    <text x="172" y="24" class="sans" font-size="12" font-weight="600" fill="#64748B">Planned / Probe</text>
+  </g>
+
+  <!-- ==================== COLUMN 1: CLIENTS ==================== -->
+  <g transform="translate(36, 404)" filter="url(#shadow)">
+    <rect x="0" y="0" width="128" height="126" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+    <!-- Browser window icon -->
+    <g transform="translate(36, 18)">
+      <rect x="0" y="0" width="56" height="44" rx="6" fill="#F1F5F9" stroke="#334155" stroke-width="1.8"/>
+      <line x1="0" y1="12" x2="56" y2="12" stroke="#334155" stroke-width="1.5"/>
+      <circle cx="9" cy="6" r="2" fill="#64748B"/>
+      <circle cx="16" cy="6" r="2" fill="#64748B"/>
+      <circle cx="23" cy="6" r="2" fill="#64748B"/>
+      <!-- Globe inside -->
+      <circle cx="28" cy="28" r="10.5" fill="none" stroke="#2563EB" stroke-width="1.6"/>
+      <ellipse cx="28" cy="28" rx="5" ry="10.5" fill="none" stroke="#2563EB" stroke-width="1.3"/>
+      <line x1="17.5" y1="28" x2="38.5" y2="28" stroke="#2563EB" stroke-width="1.3"/>
+    </g>
+    <text x="64" y="88" text-anchor="middle" class="sans" font-size="14" font-weight="700" fill="#0F172A">Clients /</text>
+    <text x="64" y="106" text-anchor="middle" class="sans" font-size="14" font-weight="700" fill="#0F172A">Browsers</text>
+  </g>
+
+  <!-- Arrow Clients -> Outer Nginx -->
+  <line x1="164" y1="467" x2="254" y2="467" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-slate)"/>
+  <text x="209" y="454" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#0F172A">HTTP :80</text>
+  <text x="209" y="485" text-anchor="middle" class="sans" font-size="11" font-weight="500" fill="#64748B">(HTTPS :443</text>
+  <text x="209" y="499" text-anchor="middle" class="sans" font-size="11" font-weight="500" fill="#64748B">ready)</text>
+
+  <!-- ==================== COLUMN 2: OUTER NGINX ==================== -->
+  <g transform="translate(260, 108)" filter="url(#shadow)">
+    <rect x="0" y="0" width="210" height="744" rx="16" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.2"/>
+    <!-- Header pill -->
+    <rect x="18" y="-15" width="174" height="30" rx="15" fill="#2563EB"/>
+    <text x="105" y="5" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#FFFFFF">Outer Reverse Proxy</text>
+
+    <!-- Main identity -->
+    <circle cx="38" cy="56" r="5" fill="#10B981"/>
+    <text x="50" y="61" class="mono" font-size="17" font-weight="700" fill="#0F172A">nibmg-nginx</text>
+    <text x="105" y="84" text-anchor="middle" class="mono" font-size="12" fill="#475569">nginx:1.30-alpine</text>
+
+    <!-- network_mode pill -->
+    <rect x="26" y="96" width="158" height="26" rx="6" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
+    <text x="105" y="113" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#1D4ED8">network_mode: host</text>
+
+    <!-- Listeners card -->
+    <rect x="16" y="138" width="178" height="58" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="105" y="159" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#334155">Public Entry</text>
+    <text x="105" y="177" text-anchor="middle" class="mono" font-size="11.5" fill="#0F172A">0.0.0.0:80  •  [::]:80</text>
+    <text x="105" y="191" text-anchor="middle" class="mono" font-size="10.5" fill="#64748B">/ → 302 /status/</text>
+
+    <!-- Maintenance card -->
+    <rect x="16" y="212" width="178" height="84" rx="10" fill="#FEF2F2" stroke="#FECACA" stroke-width="1.2"/>
+    <text x="105" y="233" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#991B1B">503 Maintenance Fallback</text>
+    <text x="105" y="252" text-anchor="middle" class="sans" font-size="11" fill="#7F1D1D">Auto on 502 / 503 / 504</text>
+    <text x="105" y="268" text-anchor="middle" class="mono" font-size="10.5" fill="#991B1B">+ dbgenvoc.flag toggle</text>
+    <text x="105" y="286" text-anchor="middle" class="mono" font-size="10" fill="#B91C1C">/var/www/maintenance:ro</text>
+
+    <!-- Config sync card -->
+    <rect x="16" y="312" width="178" height="72" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="105" y="333" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#334155">Synced Route Snippets</text>
+    <text x="105" y="352" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">/etc/nginx/portals.d:ro</text>
+    <text x="105" y="370" text-anchor="middle" class="mono" font-size="10" fill="#2563EB">pixi run infra-sync-portals</text>
+
+    <!-- Subpath helpers card -->
+    <rect x="16" y="400" width="178" height="106" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+    <text x="105" y="421" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#334155">Subpath Proxy Rules</text>
+    <text x="26" y="442" class="mono" font-size="10.5" fill="#475569">• /status: sub_filter</text>
+    <text x="26" y="458" class="mono" font-size="10.5" fill="#475569">• /analytics/api/ strip</text>
+    <text x="26" y="474" class="mono" font-size="10.5" fill="#475569">• Rybbit public/ fwd</text>
+    <text x="26" y="490" class="mono" font-size="10.5" fill="#475569">• Forwarded headers</text>
+
+    <!-- Local Nginx logs & cache storage -->
+    <line x1="22" y1="608" x2="188" y2="608" stroke="#E2E8F0" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <use href="#db-icon-slate" x="91" y="626"/>
+    <text x="105" y="676" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#0F172A">Local Logs &amp; Cache</text>
+    <text x="105" y="695" text-anchor="middle" class="mono" font-size="11" fill="#475569">data/nginx/logs</text>
+    <text x="105" y="712" text-anchor="middle" class="mono" font-size="11" fill="#475569">data/nginx/cache</text>
+    <text x="105" y="730" text-anchor="middle" class="sans" font-size="10.5" fill="#64748B">portals_cache (512 MB)</text>
+  </g>
+
+  <!-- ==================== NETWORK 1: dbgenvoc-network (TOP) ==================== -->
+  <g transform="translate(684, 108)">
+    <rect x="0" y="0" width="664" height="236" rx="16" fill="#ECFDF5" fill-opacity="0.62" stroke="#059669" stroke-width="2" stroke-dasharray="7 5"/>
+    <!-- Network title pill -->
+    <rect x="172" y="-15" width="320" height="30" rx="15" fill="#059669"/>
+    <text x="332" y="5" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#FFFFFF">Docker Bridge Network: dbgenvoc-network</text>
+
+    <!-- Container 1: dbgenvoc-anubis -->
+    <g transform="translate(22, 34)" filter="url(#shadow-sm)">
+      <rect x="0" y="0" width="184" height="104" rx="12" fill="#FFFFFF" stroke="#10B981" stroke-width="1.6"/>
+      <circle cx="16" cy="22" r="4.5" fill="#10B981"/>
+      <text x="27" y="27" class="mono" font-size="13.5" font-weight="700" fill="#0F172A">dbgenvoc-anubis</text>
+      <text x="92" y="48" text-anchor="middle" class="sans" font-size="11.5" font-weight="600" fill="#047857">PoW Bot Shield</text>
+      <text x="92" y="66" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">anubis:v1.28.2</text>
+      <rect x="14" y="75" width="156" height="20" rx="5" fill="#ECFDF5"/>
+      <text x="92" y="89" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#065F46">127.0.0.1:8080 → :8923</text>
+    </g>
+
+    <!-- Arrow anubis -> nginx -->
+    <line x1="206" y1="86" x2="244" y2="86" stroke="#059669" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+    <text x="225" y="78" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#065F46">:80</text>
+
+    <!-- Container 2: dbgenvoc-nginx -->
+    <g transform="translate(248, 34)" filter="url(#shadow-sm)">
+      <rect x="0" y="0" width="170" height="104" rx="12" fill="#FFFFFF" stroke="#10B981" stroke-width="1.6"/>
+      <circle cx="16" cy="22" r="4.5" fill="#10B981"/>
+      <text x="27" y="27" class="mono" font-size="13.5" font-weight="700" fill="#0F172A">dbgenvoc-nginx</text>
+      <text x="85" y="48" text-anchor="middle" class="mono" font-size="11" fill="#475569">nginx:1.30-alpine</text>
+      <text x="85" y="66" text-anchor="middle" class="sans" font-size="11" fill="#475569">FastCGI Cache &amp; Logs</text>
+      <rect x="26" y="75" width="118" height="20" rx="5" fill="#F1F5F9"/>
+      <text x="85" y="89" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">Internal :80 only</text>
+    </g>
+
+    <!-- Arrow nginx -> app -->
+    <line x1="418" y1="86" x2="462" y2="86" stroke="#059669" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+    <text x="440" y="78" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#065F46">:9000</text>
+
+    <!-- Container 3: dbgenvoc-app -->
+    <g transform="translate(466, 34)" filter="url(#shadow-sm)">
+      <rect x="0" y="0" width="176" height="104" rx="12" fill="#FFFFFF" stroke="#10B981" stroke-width="1.6"/>
+      <circle cx="16" cy="22" r="4.5" fill="#10B981"/>
+      <text x="27" y="27" class="mono" font-size="13.5" font-weight="700" fill="#0F172A">dbgenvoc-app</text>
+      <text x="88" y="48" text-anchor="middle" class="sans" font-size="11.5" font-weight="600" fill="#334155">PHP-FPM Application</text>
+      <text x="88" y="66" text-anchor="middle" class="sans" font-size="11" fill="#475569">Read-Only Root &amp; Code</text>
+      <rect x="22" y="75" width="132" height="20" rx="5" fill="#F1F5F9"/>
+      <text x="88" y="89" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">Internal :9000 only</text>
+    </g>
+
+    <!-- dbgenvoc storage bar below app -->
+    <line x1="554" y1="138" x2="554" y2="162" stroke="#059669" stroke-width="1.8" marker-end="url(#arrow-emerald)"/>
+    <g transform="translate(274, 166)">
+      <rect x="0" y="0" width="368" height="54" rx="10" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.4"/>
+      <use href="#db-icon-emerald" x="14" y="13"/>
+      <text x="48" y="24" class="mono" font-size="11.5" font-weight="700" fill="#065F46">dbgenvoc.sqlite (5.5 GB • Read-Only)</text>
+      <text x="48" y="42" class="mono" font-size="11" fill="#475569">+ users.sqlite (Isolated RW volume)</text>
+    </g>
+
+    <!-- Repo note on bottom-left inside dbgenvoc-network -->
+    <g transform="translate(22, 168)">
+      <rect x="0" y="0" width="212" height="50" rx="10" fill="#FFFFFF" fill-opacity="0.85" stroke="#A7F3D0" stroke-width="1.2"/>
+      <text x="12" y="21" class="sans" font-size="11" font-weight="700" fill="#065F46">Independent Git Repo</text>
+      <text x="12" y="39" class="mono" font-size="10" fill="#475569">portals/dbgenvoc_v1/</text>
+    </g>
+  </g>
+
+  <!-- ==================== PLANNED PORTAL (TOP RIGHT) ==================== -->
+  <g transform="translate(1372, 108)">
+    <rect x="0" y="0" width="192" height="236" rx="16" fill="#F1F5F9" fill-opacity="0.8" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <rect x="34" y="-15" width="124" height="30" rx="15" fill="#64748B"/>
+    <text x="96" y="5" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#FFFFFF">Planned Portal</text>
+
+    <g transform="translate(16, 36)" filter="url(#shadow-sm)">
+      <rect x="0" y="0" width="160" height="176" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4" stroke-dasharray="5 3"/>
+      <text x="80" y="34" text-anchor="middle" class="sans" font-size="14.5" font-weight="700" fill="#334155">INSACOG</text>
+      <text x="80" y="54" text-anchor="middle" class="sans" font-size="14.5" font-weight="700" fill="#334155">DataHub</text>
+      <line x1="20" y1="68" x2="140" y2="68" stroke="#E2E8F0" stroke-width="1.2"/>
+      <text x="80" y="92" text-anchor="middle" class="mono" font-size="11" fill="#475569">Web :3002</text>
+      <text x="80" y="112" text-anchor="middle" class="mono" font-size="11" fill="#475569">API :8002</text>
+      <rect x="26" y="132" width="108" height="24" rx="12" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+      <text x="80" y="148" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#64748B">Reserved Ports</text>
+    </g>
+  </g>
+
+  <!-- ==================== NETWORK 2: infra_infra_net (BOTTOM) ==================== -->
+  <g transform="translate(684, 404)">
+    <rect x="0" y="0" width="880" height="448" rx="16" fill="#EEF2FF" fill-opacity="0.58" stroke="#4F46E5" stroke-width="2" stroke-dasharray="7 5"/>
+    <!-- Network title pill -->
+    <rect x="285" y="-15" width="310" height="30" rx="15" fill="#4F46E5"/>
+    <text x="440" y="5" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#FFFFFF">Docker Bridge Network: infra_infra_net</text>
+
+    <!-- SUB-GROUP A: MONITORING (AMBER) -->
+    <g transform="translate(22, 32)">
+      <rect x="0" y="0" width="590" height="122" rx="13" fill="#FFFBEB" fill-opacity="0.88" stroke="#D97706" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <rect x="16" y="-12" width="114" height="24" rx="12" fill="#D97706"/>
+      <text x="73" y="4" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#FFFFFF">Monitoring</text>
+
+      <!-- nibmg-gatus container -->
+      <g transform="translate(16, 20)" filter="url(#shadow-sm)">
+        <rect x="0" y="0" width="234" height="86" rx="11" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.6"/>
+        <circle cx="16" cy="22" r="4.5" fill="#10B981"/>
+        <text x="28" y="27" class="mono" font-size="14" font-weight="700" fill="#0F172A">nibmg-gatus</text>
+        <text x="117" y="47" text-anchor="middle" class="mono" font-size="11" fill="#475569">twinproduction/gatus:v5.38.0</text>
+        <rect x="26" y="56" width="182" height="20" rx="5" fill="#FEF3C7"/>
+        <text x="117" y="70" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#92400E">127.0.0.1:8090 → :8080</text>
+      </g>
+
+      <!-- Arrow gatus -> SQLite -->
+      <line x1="250" y1="63" x2="294" y2="63" stroke="#D97706" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+
+      <!-- Gatus local DB -->
+      <g transform="translate(298, 26)" filter="url(#shadow-sm)">
+        <rect x="0" y="0" width="274" height="74" rx="10" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.4"/>
+        <use href="#db-icon-amber" x="14" y="23"/>
+        <text x="50" y="30" class="mono" font-size="11.5" font-weight="700" fill="#92400E">data/gatus/gatus.db</text>
+        <text x="50" y="48" class="sans" font-size="11" fill="#475569">SQLite History • 60s Probes:</text>
+        <text x="50" y="63" class="mono" font-size="10" fill="#78350F">dbGENVOC • Rybbit API • Rybbit UI</text>
+      </g>
+    </g>
+
+    <!-- SUB-GROUP B: RYBBIT ANALYTICS (INDIGO) -->
+    <g transform="translate(22, 178)">
+      <rect x="0" y="0" width="590" height="250" rx="13" fill="#FFFFFF" fill-opacity="0.72" stroke="#6366F1" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <rect x="16" y="-12" width="188" height="24" rx="12" fill="#4F46E5"/>
+      <text x="110" y="4" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#FFFFFF">Rybbit Analytics v2.9.2</text>
+
+      <!-- nibmg-rybbit-client (Top-left inside Rybbit) -->
+      <g transform="translate(16, 22)" filter="url(#shadow-sm)">
+        <rect x="0" y="0" width="244" height="96" rx="11" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.6"/>
+        <circle cx="16" cy="22" r="4.5" fill="#10B981"/>
+        <text x="28" y="27" class="mono" font-size="13.5" font-weight="700" fill="#0F172A">nibmg-rybbit-client</text>
+        <text x="122" y="47" text-anchor="middle" class="sans" font-size="11.5" font-weight="600" fill="#3730A3">Next.js  •  basePath: /analytics</text>
+        <text x="122" y="63" text-anchor="middle" class="mono" font-size="10" fill="#475569">nibmg-rybbit-client:v2.9.2-analytics</text>
+        <rect x="30" y="70" width="184" height="20" rx="5" fill="#EEF2FF"/>
+        <text x="122" y="84" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#3730A3">127.0.0.1:3010 → :3002</text>
+      </g>
+
+      <!-- nibmg-rybbit-backend (Bottom-left inside Rybbit) -->
+      <g transform="translate(16, 134)" filter="url(#shadow-sm)">
+        <rect x="0" y="0" width="244" height="98" rx="11" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.6"/>
+        <circle cx="16" cy="22" r="4.5" fill="#10B981"/>
+        <text x="28" y="27" class="mono" font-size="13.5" font-weight="700" fill="#0F172A">nibmg-rybbit-backend</text>
+        <text x="122" y="47" text-anchor="middle" class="sans" font-size="11.5" font-weight="600" fill="#3730A3">Fastify API + Better Auth</text>
+        <text x="122" y="63" text-anchor="middle" class="mono" font-size="10" fill="#475569">rybbit-backend:v2.9.2</text>
+        <rect x="30" y="71" width="184" height="20" rx="5" fill="#EEF2FF"/>
+        <text x="122" y="85" text-anchor="middle" class="mono" font-size="10.5" font-weight="600" fill="#3730A3">127.0.0.1:8010 → :3001</text>
+      </g>
+
+      <!-- Internal Data Tier Box (Right side inside Rybbit) -->
+      <g transform="translate(298, 18)">
+        <rect x="0" y="0" width="276" height="218" rx="11" fill="#F8FAFC" stroke="#C7D2FE" stroke-width="1.4"/>
+        <text x="138" y="18" text-anchor="middle" class="sans" font-size="11" font-weight="700" fill="#4338CA">Internal Data Tier — No Host Ports</text>
+
+        <!-- Postgres -->
+        <g transform="translate(12, 28)">
+          <rect x="0" y="0" width="252" height="54" rx="9" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.2"/>
+          <use href="#db-icon-indigo" x="12" y="13"/>
+          <text x="46" y="22" class="mono" font-size="12" font-weight="700" fill="#0F172A">nibmg-rybbit-postgres</text>
+          <text x="46" y="38" class="mono" font-size="10.5" fill="#475569">postgres:17.4-alpine  •  :5432</text>
+          <text x="46" y="50" class="mono" font-size="9.5" fill="#64748B">data/rybbit/postgres (0700)</text>
+        </g>
+
+        <!-- Redis -->
+        <g transform="translate(12, 90)">
+          <rect x="0" y="0" width="252" height="54" rx="9" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.2"/>
+          <use href="#db-icon-indigo" x="12" y="13"/>
+          <text x="46" y="22" class="mono" font-size="12" font-weight="700" fill="#0F172A">nibmg-rybbit-redis</text>
+          <text x="46" y="38" class="mono" font-size="10.5" fill="#475569">redis:7.4-alpine (AOF)  •  :6379</text>
+          <text x="46" y="50" class="mono" font-size="9.5" fill="#64748B">data/rybbit/redis</text>
+        </g>
+
+        <!-- ClickHouse -->
+        <g transform="translate(12, 152)">
+          <rect x="0" y="0" width="252" height="54" rx="9" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.2"/>
+          <use href="#db-icon-indigo" x="12" y="13"/>
+          <text x="46" y="22" class="mono" font-size="12" font-weight="700" fill="#0F172A">nibmg-rybbit-clickhouse</text>
+          <text x="46" y="38" class="mono" font-size="10.5" fill="#475569">clickhouse:25.4-alpine  •  :8123</text>
+          <text x="46" y="50" class="mono" font-size="9.5" fill="#64748B">data/rybbit/clickhouse + logs</text>
+        </g>
+      </g>
+
+      <!-- Clean branching connectors: rybbit-backend -> Postgres, Redis, ClickHouse -->
+      <path d="M 260 183 L 280 183 L 280 73 L 306 73" fill="none" stroke="#4F46E5" stroke-width="1.8" marker-end="url(#arrow-indigo)"/>
+      <path d="M 280 135 L 306 135" fill="none" stroke="#4F46E5" stroke-width="1.8" marker-end="url(#arrow-indigo)"/>
+      <path d="M 280 183 L 280 197 L 306 197" fill="none" stroke="#4F46E5" stroke-width="1.8" marker-end="url(#arrow-indigo)"/>
+    </g>
+
+    <!-- SUB-GROUP C: GEOIP (SLATE, RIGHT COLUMN) -->
+    <g transform="translate(636, 32)">
+      <rect x="0" y="0" width="222" height="396" rx="13" fill="#F1F5F9" fill-opacity="0.9" stroke="#64748B" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <rect x="66" y="-12" width="90" height="24" rx="12" fill="#475569"/>
+      <text x="111" y="4" text-anchor="middle" class="sans" font-size="11.5" font-weight="700" fill="#FFFFFF">GeoIP</text>
+
+      <!-- nibmg-geoipupdate -->
+      <g transform="translate(16, 26)" filter="url(#shadow-sm)">
+        <rect x="0" y="0" width="190" height="106" rx="11" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+        <circle cx="16" cy="22" r="4.5" fill="#10B981"/>
+        <text x="27" y="27" class="mono" font-size="13" font-weight="700" fill="#0F172A">nibmg-geoipupdate</text>
+        <text x="95" y="48" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">maxmind/geoipupdate</text>
+        <text x="95" y="64" text-anchor="middle" class="mono" font-size="10.5" fill="#475569">v7.1.0</text>
+        <rect x="24" y="75" width="142" height="20" rx="5" fill="#F1F5F9"/>
+        <text x="95" y="89" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#334155">72h Auto-Refresh</text>
+      </g>
+
+      <!-- Down arrow to MMDB -->
+      <line x1="111" y1="132" x2="111" y2="188" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+      <text x="120" y="164" class="sans" font-size="10.5" font-weight="600" fill="#475569">writes</text>
+
+      <!-- GeoLite2-City.mmdb cylinder box -->
+      <g transform="translate(16, 194)" filter="url(#shadow-sm)">
+        <rect x="0" y="0" width="190" height="104" rx="11" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+        <use href="#db-icon-slate" x="81" y="12"/>
+        <text x="95" y="64" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#0F172A">GeoLite2-City.mmdb</text>
+        <text x="95" y="81" text-anchor="middle" class="sans" font-size="11" fill="#475569">49 MB • data/geoip/</text>
+        <text x="95" y="96" text-anchor="middle" class="mono" font-size="10" fill="#64748B">Mounted :ro to backend</text>
+      </g>
+
+      <!-- Read-only mount indicator box -->
+      <g transform="translate(16, 326)">
+        <rect x="0" y="0" width="190" height="52" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <text x="95" y="21" text-anchor="middle" class="sans" font-size="11" font-weight="700" fill="#334155">Read-Only Bind Mount</text>
+        <text x="95" y="39" text-anchor="middle" class="mono" font-size="10" fill="#475569">/usr/share/GeoIP:ro</text>
+      </g>
+    </g>
+
+    <!-- Connector from GeoLite2-City.mmdb to Read-Only Bind Mount -->
+    <line x1="747" y1="330" x2="747" y2="354" stroke="#475569" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-slate)"/>
+
+    <!-- Dashed :ro mount arrow cleanly from bottom of Read-Only Bind Mount below Rybbit DBs into rybbit-backend -->
+    <path d="M 747 410 L 747 438 L 160 438 L 160 412" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-slate)"/>
+    <rect x="330" y="427" width="186" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="423" y="441" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#334155">GeoIP :ro → rybbit-backend</text>
+  </g>
+
+  <!-- ==================== ROUTE ARROWS FROM nibmg-nginx (ZERO CROSSINGS) ==================== -->
+
+  <!-- 1. /dbgenvoc -> dbgenvoc-anubis (y=194) -->
+  <path d="M 470 194 L 702 194" fill="none" stroke="#059669" stroke-width="2.2" marker-end="url(#arrow-emerald)"/>
+  <g transform="translate(490, 168)" filter="url(#shadow-sm)">
+    <rect x="0" y="0" width="176" height="46" rx="9" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1.4"/>
+    <text x="88" y="19" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#065F46">/dbgenvoc</text>
+    <text x="88" y="36" text-anchor="middle" class="mono" font-size="11" fill="#334155">→ 127.0.0.1:8080</text>
+  </g>
+
+  <!-- 2. /insacog-datahub -> Planned Portal (routed cleanly through horizontal gap y=372) -->
+  <path d="M 470 372 L 1468 372 L 1468 348" fill="none" stroke="#64748B" stroke-width="1.9" stroke-dasharray="6 4" marker-end="url(#arrow-muted)"/>
+  <g transform="translate(490, 349)" filter="url(#shadow-sm)">
+    <rect x="0" y="0" width="176" height="46" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <text x="88" y="19" text-anchor="middle" class="mono" font-size="11.5" font-weight="700" fill="#475569">/insacog-datahub</text>
+    <text x="88" y="36" text-anchor="middle" class="mono" font-size="10.5" fill="#64748B">→ :3002 / :8002 (planned)</text>
+  </g>
+
+  <!-- 3. /status -> nibmg-gatus (y=499) -->
+  <path d="M 470 499 L 718 499" fill="none" stroke="#D97706" stroke-width="2.2" marker-end="url(#arrow-amber)"/>
+  <g transform="translate(490, 476)" filter="url(#shadow-sm)">
+    <rect x="0" y="0" width="176" height="46" rx="9" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.4"/>
+    <text x="88" y="19" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#92400E">/status</text>
+    <text x="88" y="36" text-anchor="middle" class="mono" font-size="11" fill="#334155">→ 127.0.0.1:8090</text>
+  </g>
+
+  <!-- 4. /analytics -> nibmg-rybbit-client (y=652) -->
+  <path d="M 470 652 L 718 652" fill="none" stroke="#4F46E5" stroke-width="2.2" marker-end="url(#arrow-indigo)"/>
+  <g transform="translate(490, 629)" filter="url(#shadow-sm)">
+    <rect x="0" y="0" width="176" height="46" rx="9" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.4"/>
+    <text x="88" y="19" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#3730A3">/analytics</text>
+    <text x="88" y="36" text-anchor="middle" class="mono" font-size="11" fill="#334155">→ 127.0.0.1:3010</text>
+  </g>
+
+  <!-- 5. /analytics/api/ -> nibmg-rybbit-backend (y=765) -->
+  <path d="M 470 765 L 718 765" fill="none" stroke="#4F46E5" stroke-width="2.2" marker-end="url(#arrow-indigo)"/>
+  <g transform="translate(486, 742)" filter="url(#shadow-sm)">
+    <rect x="0" y="0" width="184" height="46" rx="9" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.4"/>
+    <text x="92" y="19" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#3730A3">/analytics/api/</text>
+    <text x="92" y="36" text-anchor="middle" class="mono" font-size="11" fill="#334155">→ 127.0.0.1:8010/api/</text>
+  </g>
+
+  <!-- Gatus Health Probe dashed arrow cleanly routed through the open gap (x=938) up into dbgenvoc-network -->
+  <path d="M 938 456 L 938 248" fill="none" stroke="#D97706" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-amber)"/>
+  <rect x="892" y="362" width="92" height="20" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1"/>
+  <text x="938" y="376" text-anchor="middle" class="sans" font-size="10" font-weight="700" fill="#92400E">Health Probe</text>
+
+  <!-- ==================== FOOTER BAR ==================== -->
+  <g transform="translate(36, 882)">
+    <rect x="0" y="0" width="1528" height="40" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+    <text x="764" y="25" text-anchor="middle" class="sans" font-size="12.5" font-weight="600" fill="#334155">
+      Local Persistence: data/ (owned by HOST_UID:HOST_GID 1000:1000)   •   Security: 127.0.0.1-only bindings, pinned image tags, mem_limit &amp; pids_limit guards
+    </text>
+  </g>
+</svg>
