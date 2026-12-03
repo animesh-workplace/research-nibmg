@@ -84,13 +84,17 @@ All persistent databases, GeoIP files, and host Nginx logs/cache are stored loca
 ```bash
 cp infra/.env.example infra/.env
 # Edit infra/.env with real secrets and MaxMind GEOIPUPDATE_ACCOUNT_ID / GEOIPUPDATE_LICENSE_KEY
-docker compose --env-file infra/.env -f infra/docker-compose.yml up -d
+# Optional: set HOST_USER=<username> in infra/.env (defaults to current shell user)
+pixi run infra-up
 ```
 
-Validate the Compose configuration before applying changes:
+Other helper tasks (all resolve `HOST_USER` → `HOST_UID:HOST_GID` dynamically):
 
 ```bash
-docker compose --env-file infra/.env.example -f infra/docker-compose.yml config --quiet
+pixi run infra-status      # Check container status & loopback endpoints
+pixi run infra-down        # Stop the shared infra stack
+pixi run infra-sync-owner  # Re-sync data/ ownership if switching HOST_USER
+pixi run infra-validate    # Validate docker-compose.yml (no secrets required)
 ```
 
 ## 4. Adding a New Portal (4-Step Checklist)
