@@ -13,8 +13,8 @@ All services **must bind to `127.0.0.1` only** (never `0.0.0.0`). Only the host 
 | **dbGENVOC** | `/dbgenvoc` | `127.0.0.1:8001` | Web + API stack |
 | **INSACOG DataHub** | `/insacog-datahub` | `127.0.0.1:3002` | Web frontend |
 | **INSACOG DataHub** | `/insacog-datahub/api` | `127.0.0.1:8002` | Backend API |
-| **Rybbit** | `/rybbit` | `127.0.0.1:3010` | Analytics UI |
-| **Rybbit** | `/rybbit/api` | `127.0.0.1:8010` | Analytics API |
+| **Rybbit** | `/analytics` | `127.0.0.1:3010` | Analytics UI |
+| **Rybbit** | `/analytics/api` | `127.0.0.1:8010` | Analytics API |
 | **Gatus** | `/status` | `127.0.0.1:8090` | Status dashboard |
 
 ## 1. Host Nginx Setup
@@ -67,7 +67,7 @@ sudo rm -f /var/www/maintenance/dbgenvoc.flag
 
 ## 3. Starting Shared Infrastructure (`infra/`)
 
-The `infra/` stack runs Gatus (`/status`), Rybbit (`/rybbit`, backed by internal Postgres, Redis, and ClickHouse), and MaxMind `geoipupdate` (refreshes `GeoLite2-City.mmdb` every 72h, mounted read-only into Rybbit).
+The `infra/` stack runs Gatus (`/status`), Rybbit (`/analytics`, backed by internal Postgres, Redis, and ClickHouse), and MaxMind `geoipupdate` (refreshes `GeoLite2-City.mmdb` every 72h, mounted read-only into Rybbit).
 
 All persistent databases, GeoIP files, and host Nginx logs/cache are stored locally under `data/` (gitignored) so state survives container restarts and recreates:
 

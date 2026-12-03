@@ -71,7 +71,7 @@ Never publish any container port on `0.0.0.0`. Only host Nginx listens publicly 
 | :--- | :--- | :--- | :--- |
 | `dbgenvoc` | `/dbgenvoc` | `127.0.0.1:8001` | Set `HTTP_PORT=8001` in `portals/dbgenvoc_v1/.env`; has 502/503/504 + `.flag` maintenance fallback |
 | `insacog-datahub` | `/insacog-datahub`, `/insacog-datahub/api` | `127.0.0.1:3002` (web), `127.0.0.1:8002` (API) | Upcoming portal |
-| `rybbit` | `/rybbit`, `/rybbit/api` | `127.0.0.1:3010` (UI), `127.0.0.1:8010` (API) | Subpath `/rybbit`; Postgres & ClickHouse internal-only |
+| `rybbit` | `/analytics`, `/analytics/api` | `127.0.0.1:3010` (UI), `127.0.0.1:8010` (API) | Subpath `/analytics` (custom client build); Postgres, Redis & ClickHouse internal-only |
 | `gatus` | `/status` | `127.0.0.1:8090` | Uses `host.docker.internal` to probe host Nginx |
 
 ## Guardrails for Agents

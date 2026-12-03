@@ -2,8 +2,8 @@
 #
 # Services:
 #   - gatus             (127.0.0.1:8090)  -> /status
-#   - rybbit-client     (127.0.0.1:3010)  -> /rybbit
-#   - rybbit-backend    (127.0.0.1:8010)  -> /rybbit/api
+#   - rybbit-client     (127.0.0.1:3010)  -> /analytics
+#   - rybbit-backend    (127.0.0.1:8010)  -> /analytics/api
 #   - rybbit-postgres   (internal only)
 #   - rybbit-clickhouse (internal only)
 #   - rybbit-redis      (internal only)
@@ -151,7 +151,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3001"
-      BASE_URL: ${RYBBIT_BASE_URL:-https://portals.nibmg.ac.in/rybbit}
+      BASE_URL: ${RYBBIT_BASE_URL:-https://portals.nibmg.ac.in}
       BETTER_AUTH_SECRET: ${RYBBIT_BETTER_AUTH_SECRET:?Set RYBBIT_BETTER_AUTH_SECRET in infra/.env}
       DISABLE_SIGNUP: ${RYBBIT_DISABLE_SIGNUP:-true}
       POSTGRES_HOST: rybbit-postgres
@@ -174,7 +174,15 @@ services:
       - infra_net
 
   rybbit-client:
-    image: ghcr.io/rybbit-io/rybbit-client:v2.9.2
+    image: nibmg-rybbit-client:v2.9.2-analytics
+    build:
+      context: ./rybbit-client
+      dockerfile: Dockerfile
+      args:
+        RYBBIT_VERSION: v2.9.2
+        RYBBIT_BASE_PATH: /analytics
+        NEXT_PUBLIC_DISABLE_SIGNUP: ${RYBBIT_DISABLE_SIGNUP:-true}
+        NEXT_PUBLIC_MAPBOX_TOKEN: ${RYBBIT_MAPBOX_TOKEN:-}
     container_name: nibmg-rybbit-client
     restart: unless-stopped
     depends_on:
@@ -184,9 +192,6 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3002"
-      NEXT_PUBLIC_BACKEND_URL: ${RYBBIT_BASE_URL:-https://portals.nibmg.ac.in/rybbit}/api
-      NEXT_PUBLIC_DISABLE_SIGNUP: ${RYBBIT_DISABLE_SIGNUP:-true}
-      NEXT_PUBLIC_MAPBOX_TOKEN: ${RYBBIT_MAPBOX_TOKEN:-}
     mem_limit: 512m
     pids_limit: 128
     networks:

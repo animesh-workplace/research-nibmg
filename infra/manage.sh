@@ -190,9 +190,10 @@ case "$cmd" in
     docker ps --filter "name=nibmg-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
     echo "---"
     curl -s -o /dev/null -w "Outer Nginx (80): HTTP %{http_code}\n" http://127.0.0.1/ || true
+    curl -s -o /dev/null -w "Outer Nginx /analytics (80): HTTP %{http_code}\n" http://127.0.0.1/analytics || true
     curl -s -o /dev/null -w "Gatus (8090): HTTP %{http_code}\n" http://127.0.0.1:8090/ || true
     curl -s -o /dev/null -w "Rybbit Backend (8010): HTTP %{http_code}\n" http://127.0.0.1:8010/api/health || true
-    curl -s -o /dev/null -w "Rybbit Client (3010): HTTP %{http_code}\n" http://127.0.0.1:3010/ || true
+    curl -s -o /dev/null -w "Rybbit Client (3010): HTTP %{http_code}\n" http://127.0.0.1:3010/analytics || true
     ;;
   sync-owner)
     require_env
