@@ -8,6 +8,16 @@ storage:
 ui:
   title: NIBMG Research Portals — Status
   header: NIBMG Research Portals
+  custom-css: |
+    /* Hide Gatus GitHub link */
+    #social,
+    a[href*="github.com/TwiN/gatus"] {
+      display: none !important;
+    }
+    /* Hide timeframe selector (24 hours / 7 days / 30 days) */
+    select:has(> option[value="24h"]):has(> option[value="7d"]) {
+      display: none !important;
+    }
 
 endpoints:
   - name: dbGENVOC
