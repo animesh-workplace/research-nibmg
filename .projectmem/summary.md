@@ -23,6 +23,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Initial scaffold validated: docker compose --env-file infra/.env.example -f infra/docker-compose.yml config --quiet and nginx -t both pass cleanly. Live containers are untouched. [infra/docker-compose.yml]
 - infra/.env is gitignored and not committed; only infra/.env.example is tracked with placeholder secrets. [infra/.env.example]
 - Rybbit v2.9.2 ships with a built-in GeoIP database (ASN + City) and also supports MaxMind GeoLite2-City.mmdb auto-updates via once MaxMind credentials are added to infra/.env. [infra/docker-compose.yml]
+- Prebuilt Rybbit v2.9.2 requires a root-origin server block (no /rybbit subpath) routing /api/ to 127.0.0.1:8010 and / to 127.0.0.1:3010; wired on 127.0.0.1:8089 in infra/nginx/main.conf for local access (use a subdomain like analytics.nibmg.ac.in in production). [infra/nginx/main.conf]
 
 ## Key files
 - `infra/docker-compose.yml`
@@ -30,14 +31,15 @@ Replace this placeholder with a concise description of what this project does, w
 - `infra/.env.example`
 - `infra/.env`
 - `nginx/main.conf`
-- `docker-compose.yml`
 - `portals/.gitkeep`
+- `docker-compose.yml`
 - `/var/www/maintenance/dbgenvoc.html`
 - `/var/www/maintenance/dbgenvoc.flag`
 - `portals/dbgenvoc_v1/.env`
 - `README.md`
 - `infra/manage.sh`
 - `infra/nginx/portals.d`
+- `infra/nginx/main.conf`
 
 ## Open questions
 - None logged yet.
