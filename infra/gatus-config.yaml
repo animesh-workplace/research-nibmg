@@ -18,6 +18,10 @@ ui:
     select:has(> option[value="24h"]):has(> option[value="7d"]) {
       display: none !important;
     }
+    /* Hide Errors section in interval hover tooltip */
+    #tooltip > div > div:has(> div > div.text-red-500) {
+      display: none !important;
+    }
 
 endpoints:
   - name: dbGENVOC
