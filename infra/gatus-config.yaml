@@ -35,7 +35,7 @@ ui:
 endpoints:
   - name: dbGENVOC
     group: dbGENVOC
-    # Reaches host Nginx via host.docker.internal (or use http://host.docker.internal:8001/dbgenvoc/api/health.php
+    # Reaches host Nginx via host.docker.internal (or use http://host.docker.internal:8000/dbgenvoc/api/health.php
     # to probe the dbGENVOC container directly, bypassing host Nginx maintenance mode).
     url: "http://host.docker.internal/dbgenvoc/api/health.php"
     interval: 60s
@@ -43,6 +43,9 @@ endpoints:
       User-Agent: "Gatus/1.0"
     client:
       timeout: 10s
+      # Prod outer Nginx redirects HTTP->HTTPS with cert for research.nibmg.ac.in,
+      # not host.docker.internal.
+      insecure: true
     conditions:
       - "[STATUS] == 200"
 
