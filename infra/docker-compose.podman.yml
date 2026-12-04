@@ -1,0 +1,22 @@
+# Rootless Podman overlay for Shared Infrastructure Stack
+#
+# Automatically applied by infra/manage.sh when rootless Podman is detected.
+# Maps container HOST_UID:HOST_GID directly to the host user so bind-mounted
+# directories under data/ are writable without Permission denied errors.
+# (Do NOT apply this overlay on Docker Engine, which does not support keep-id.)
+
+services:
+  gatus:
+    userns_mode: keep-id
+
+  geoipupdate:
+    userns_mode: keep-id
+
+  rybbit-postgres:
+    userns_mode: keep-id
+
+  rybbit-redis:
+    userns_mode: keep-id
+
+  rybbit-clickhouse:
+    userns_mode: keep-id

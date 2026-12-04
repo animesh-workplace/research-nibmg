@@ -2,7 +2,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE="$ROOT_DIR/infra/docker-compose.yml"
+COMPOSE_BASE="$ROOT_DIR/infra/docker-compose.yml"
+COMPOSE_DEV="$ROOT_DIR/infra/docker-compose.dev.yml"
+COMPOSE_PROD="$ROOT_DIR/infra/docker-compose.prod.yml"
+COMPOSE_PODMAN="$ROOT_DIR/infra/docker-compose.podman.yml"
 ENV_FILE="$ROOT_DIR/infra/.env"
 ENV_EXAMPLE="$ROOT_DIR/infra/.env.example"
 OUTER_NGINX_CONTAINER="${OUTER_NGINX_CONTAINER:-nibmg-nginx}"
@@ -11,6 +14,16 @@ MAINTENANCE_DIR="$ROOT_DIR/infra/nginx/maintenance"
 
 # Static shared-infra snippets preserved even when --prune is passed
 PROTECTED_CONFS=("gatus.conf" "rybbit.conf" "insacog-datahub.conf")
+
+# Runtime globals populated by detect_runtime / detect_compose / resolve_env_mode
+RUNTIME=""
+CONTAINER_CLI=""
+IS_ROOTLESS_PODMAN=false
+COMPOSE_CMD=()
+COMPOSE_ARGS=()
+INFRA_ENV_MODE=""
+DOMAIN=""
+CERTBOT_WEBROOT=""
 
 read_env_var() {
   local key="$1"
@@ -24,6 +37,184 @@ read_env_var() {
     }
     END { print val }
   ' "$file"
+}
+
+resolve_env_mode() {
+  local cli_env="${1:-}"
+  local env_src="$ENV_FILE"
+  [[ -f "$env_src" ]] || env_src="$ENV_EXAMPLE"
+
+  if [[ -n "$cli_env" ]]; then
+    INFRA_ENV_MODE="$cli_env"
+  elif [[ -n "${INFRA_ENV:-}" ]]; then
+    INFRA_ENV_MODE="$INFRA_ENV"
+  else
+    INFRA_ENV_MODE="$(read_env_var INFRA_ENV "$env_src")"
+    INFRA_ENV_MODE="${INFRA_ENV_MODE:-dev}"
+  fi
+
+  case "$INFRA_ENV_MODE" in
+    dev|prod) ;;
+    *)
+      echo "Error: invalid environment '$INFRA_ENV_MODE'. Expected 'dev' or 'prod'." >&2
+      exit 1
+      ;;
+  esac
+
+  DOMAIN="${DOMAIN:-$(read_env_var DOMAIN "$env_src")}"
+  DOMAIN="${DOMAIN:-research.nibmg.ac.in}"
+
+  CERTBOT_WEBROOT="${CERTBOT_WEBROOT:-$(read_env_var CERTBOT_WEBROOT "$env_src")}"
+  CERTBOT_WEBROOT="${CERTBOT_WEBROOT:-/var/www/certbot}"
+  export DOMAIN CERTBOT_WEBROOT
+}
+
+detect_runtime() {
+  local env_src="$ENV_FILE"
+  [[ -f "$env_src" ]] || env_src="$ENV_EXAMPLE"
+  local forced="${CONTAINER_RUNTIME:-$(read_env_var CONTAINER_RUNTIME "$env_src")}"
+
+  if [[ "$forced" == "podman" ]]; then
+    if ! command -v podman >/dev/null 2>&1; then
+      echo "Error: CONTAINER_RUNTIME=podman set, but 'podman' was not found in PATH." >&2
+      exit 1
+    fi
+    RUNTIME="podman"
+    CONTAINER_CLI="podman"
+  elif [[ "$forced" == "docker" ]]; then
+    if ! command -v docker >/dev/null 2>&1; then
+      echo "Error: CONTAINER_RUNTIME=docker set, but 'docker' was not found in PATH." >&2
+      exit 1
+    fi
+    RUNTIME="docker"
+    CONTAINER_CLI="docker"
+  elif command -v docker >/dev/null 2>&1; then
+    if docker --version 2>&1 | grep -qi "podman"; then
+      RUNTIME="podman"
+      CONTAINER_CLI="$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)"
+    else
+      RUNTIME="docker"
+      CONTAINER_CLI="docker"
+    fi
+  elif command -v podman >/dev/null 2>&1; then
+    RUNTIME="podman"
+    CONTAINER_CLI="podman"
+  else
+    echo "Error: neither 'docker' nor 'podman' was found in PATH." >&2
+    exit 1
+  fi
+
+  if [[ "$RUNTIME" == "podman" && "$(id -u)" -ne 0 ]]; then
+    IS_ROOTLESS_PODMAN=true
+  else
+    IS_ROOTLESS_PODMAN=false
+  fi
+}
+
+ensure_podman_socket() {
+  local sock
+  if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
+    sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"
+    if [[ ! -S "$sock" ]] && command -v systemctl >/dev/null 2>&1; then
+      echo "Enabling rootless Podman socket (podman.socket)..."
+      systemctl --user enable --now podman.socket >/dev/null 2>&1 || true
+    fi
+  else
+    sock="/run/podman/podman.sock"
+    if [[ ! -S "$sock" ]] && command -v systemctl >/dev/null 2>&1; then
+      echo "Enabling system Podman socket (podman.socket)..."
+      systemctl enable --now podman.socket >/dev/null 2>&1 || true
+    fi
+  fi
+
+  if [[ ! -S "$sock" ]]; then
+    echo "Error: Podman socket not found at $sock." >&2
+    if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
+      echo "Run: systemctl --user enable --now podman.socket" >&2
+    else
+      echo "Run: sudo systemctl enable --now podman.socket" >&2
+    fi
+    exit 1
+  fi
+
+  export DOCKER_HOST="unix://${sock}"
+}
+
+find_docker_compose_v2() {
+  local candidate
+  for candidate in \
+    /usr/libexec/docker/cli-plugins/docker-compose \
+    /usr/local/lib/docker/cli-plugins/docker-compose \
+    /usr/lib/docker/cli-plugins/docker-compose \
+    "$(command -v docker-compose 2>/dev/null || true)"; do
+    [[ -n "$candidate" && -x "$candidate" ]] || continue
+    if "$candidate" version 2>&1 | grep -qiE "Docker Compose version v?2\."; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+detect_compose() {
+  if [[ "$RUNTIME" == "docker" ]]; then
+    if docker compose version >/dev/null 2>&1; then
+      COMPOSE_CMD=(docker compose)
+      return 0
+    fi
+    local dc_v2
+    if dc_v2="$(find_docker_compose_v2)"; then
+      COMPOSE_CMD=("$dc_v2")
+      return 0
+    fi
+    echo "Error: Docker Compose v2 is required." >&2
+    echo "Install it with: sudo apt update && sudo apt install -y docker-compose-v2" >&2
+    exit 1
+  fi
+
+  # Podman: require Docker Compose v2 over Podman's Docker-compatible socket
+  # (avoids broken legacy python docker-compose v1 and buggy podman-compose 1.0.x)
+  local dc_v2
+  if dc_v2="$(find_docker_compose_v2)"; then
+    ensure_podman_socket
+    COMPOSE_CMD=("$dc_v2")
+    return 0
+  fi
+
+  if podman compose version 2>&1 | grep -qiE "Docker Compose version v?2\."; then
+    ensure_podman_socket
+    COMPOSE_CMD=(podman compose)
+    return 0
+  fi
+
+  echo "Error: Docker Compose v2 is required when running on Podman." >&2
+  echo "Legacy python 'docker-compose' (v1) and 'podman-compose 1.0.x' are incompatible with this stack." >&2
+  echo "Install Docker Compose v2:" >&2
+  echo "  sudo apt update && sudo apt install -y docker-compose-v2" >&2
+  exit 1
+}
+
+build_compose_args() {
+  local env_file_path="$1"
+  COMPOSE_ARGS=(--env-file "$env_file_path" -f "$COMPOSE_BASE")
+  if [[ "$INFRA_ENV_MODE" == "prod" ]]; then
+    COMPOSE_ARGS+=(-f "$COMPOSE_PROD")
+  else
+    COMPOSE_ARGS+=(-f "$COMPOSE_DEV")
+  fi
+  if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
+    COMPOSE_ARGS+=(-f "$COMPOSE_PODMAN")
+  fi
+}
+
+print_runtime_banner() {
+  local mode_label="$RUNTIME"
+  if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
+    mode_label="podman (rootless, userns=keep-id)"
+  elif [[ "$RUNTIME" == "podman" ]]; then
+    mode_label="podman (rootful)"
+  fi
+  echo "Environment: ${INFRA_ENV_MODE} | Runtime: ${mode_label} | Compose: ${COMPOSE_CMD[*]}"
 }
 
 resolve_host_ids() {
@@ -47,6 +238,7 @@ ensure_data_dirs() {
   mkdir -p \
     "$ROOT_DIR/data/gatus" \
     "$ROOT_DIR/data/geoip" \
+    "$ROOT_DIR/data/certs" \
     "$ROOT_DIR/data/rybbit/postgres" \
     "$ROOT_DIR/data/rybbit/redis" \
     "$ROOT_DIR/data/rybbit/clickhouse" \
@@ -66,6 +258,113 @@ require_env() {
   fi
 }
 
+preflight_checks() {
+  # 1. Rootless Podman unprivileged port check (nibmg-nginx binds 80 / 443)
+  if [[ "$IS_ROOTLESS_PODMAN" == true && -r /proc/sys/net/ipv4/ip_unprivileged_port_start ]]; then
+    local port_start
+    port_start="$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start)"
+    if (( port_start > 80 )); then
+      echo "Error: rootless Podman cannot bind port 80/443 (ip_unprivileged_port_start=${port_start})." >&2
+      echo "Run once to allow ports 80+:" >&2
+      echo "  sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80" >&2
+      echo "  echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-podman-ports.conf" >&2
+      exit 1
+    fi
+  fi
+
+  # 2. Podman short-name registry check (docker.io)
+  if [[ "$RUNTIME" == "podman" ]]; then
+    local registries
+    registries="$("$CONTAINER_CLI" info --format '{{.Registries.search}}' 2>/dev/null || true)"
+    if [[ -n "$registries" && "$registries" != *"docker.io"* ]]; then
+      echo "Warning: 'docker.io' is not in Podman unqualified-search-registries (${registries})." >&2
+      echo "If image pulls fail, run:" >&2
+      echo "  echo 'unqualified-search-registries = [\"docker.io\"]' | sudo tee /etc/containers/registries.conf.d/dockerhub.conf" >&2
+    fi
+  fi
+
+  # 3. Clean up stale unlabeled infra_infra_net left over from podman-compose 1.0.x
+  if "$CONTAINER_CLI" network inspect infra_infra_net >/dev/null 2>&1; then
+    local net_label
+    net_label="$("$CONTAINER_CLI" network inspect infra_infra_net --format '{{index .Labels "com.docker.compose.network"}}' 2>/dev/null || true)"
+    if [[ "$net_label" != "infra_net" ]]; then
+      echo "Found stale network 'infra_infra_net' without Compose v2 labels. Recreating..."
+      "$CONTAINER_CLI" network rm infra_infra_net >/dev/null 2>&1 || {
+        echo "Error: could not remove stale network 'infra_infra_net' (containers still attached)." >&2
+        echo "Remove leftover containers first, then run: $CONTAINER_CLI network rm infra_infra_net" >&2
+        exit 1
+      }
+    fi
+  fi
+
+  # 4. Production TLS certificate and Certbot webroot checks
+  if [[ "$INFRA_ENV_MODE" == "prod" ]]; then
+    if [[ ! -r "$ROOT_DIR/data/certs/fullchain.pem" || ! -r "$ROOT_DIR/data/certs/privkey.pem" ]]; then
+      echo "Error: production TLS certificates are missing or unreadable in $ROOT_DIR/data/certs/." >&2
+      echo "Provision certs with Certbot, then run: pixi run infra-cert-setup" >&2
+      exit 1
+    fi
+    if [[ ! -d "$CERTBOT_WEBROOT" ]]; then
+      echo "Error: Certbot webroot directory '$CERTBOT_WEBROOT' does not exist." >&2
+      echo "Create it with: sudo mkdir -p $CERTBOT_WEBROOT" >&2
+      exit 1
+    fi
+  fi
+
+  # 5. Soft warning for Redis memory overcommit
+  if [[ -r /proc/sys/vm/overcommit_memory ]]; then
+    local overcommit
+    overcommit="$(cat /proc/sys/vm/overcommit_memory)"
+    if [[ "$overcommit" == "0" ]]; then
+      echo "Note: vm.overcommit_memory=0 (Redis recommends 1). Optional fix: sudo sysctl -w vm.overcommit_memory=1"
+    fi
+  fi
+}
+
+cert_setup() {
+  local live_dir="/etc/letsencrypt/live/${DOMAIN}"
+  local hook_path="/etc/letsencrypt/renewal-hooks/deploy/sync-nibmg-certs.sh"
+  local target_user
+  target_user="${HOST_USER:-$(read_env_var HOST_USER "$ENV_FILE")}"
+  target_user="${target_user:-$(id -un)}"
+
+  if ! sudo test -f "${live_dir}/fullchain.pem" || ! sudo test -f "${live_dir}/privkey.pem"; then
+    echo "Error: Let's Encrypt certs not found at ${live_dir}/" >&2
+    echo "Obtain them first (make sure port 80 is free):" >&2
+    echo "  sudo apt update && sudo apt install -y certbot" >&2
+    echo "  sudo mkdir -p ${CERTBOT_WEBROOT}" >&2
+    echo "  sudo certbot certonly --standalone -d ${DOMAIN}" >&2
+    exit 1
+  fi
+
+  mkdir -p "$ROOT_DIR/data/certs"
+  sudo mkdir -p "$CERTBOT_WEBROOT"
+
+  local reload_cmd
+  if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
+    reload_cmd="sudo -u ${target_user} XDG_RUNTIME_DIR=\"/run/user/\$(id -u ${target_user})\" ${CONTAINER_CLI} exec ${OUTER_NGINX_CONTAINER} nginx -s reload 2>/dev/null || true"
+  else
+    reload_cmd="${CONTAINER_CLI} exec ${OUTER_NGINX_CONTAINER} nginx -s reload 2>/dev/null || true"
+  fi
+
+  echo "Installing Certbot deploy hook at ${hook_path}..."
+  sudo tee "$hook_path" > /dev/null <<EOF
+#!/bin/sh
+set -e
+cp -L "${live_dir}/fullchain.pem" "${ROOT_DIR}/data/certs/fullchain.pem"
+cp -L "${live_dir}/privkey.pem" "${ROOT_DIR}/data/certs/privkey.pem"
+chown "${target_user}:${target_user}" "${ROOT_DIR}/data/certs/fullchain.pem" "${ROOT_DIR}/data/certs/privkey.pem"
+chmod 644 "${ROOT_DIR}/data/certs/fullchain.pem"
+chmod 600 "${ROOT_DIR}/data/certs/privkey.pem"
+${reload_cmd}
+EOF
+
+  sudo chmod +x "$hook_path"
+  echo "Syncing certificates into ${ROOT_DIR}/data/certs/..."
+  sudo "$hook_path"
+  echo "Certificates synced and deploy hook installed successfully."
+}
+
 is_protected_conf() {
   local name="$1"
   for p in "${PROTECTED_CONFS[@]}"; do
@@ -79,6 +378,7 @@ sync_portals() {
   for arg in "$@"; do
     case "$arg" in
       --prune) prune=true ;;
+      --dev|--prod) ;;
       *)
         echo "Unknown option for sync-portals: $arg" >&2
         exit 1
@@ -155,64 +455,128 @@ sync_portals() {
 
   echo "Synced $synced_count portal(s). Testing outer Nginx configuration..."
 
-  if ! docker ps --format '{{.Names}}' | grep -qx "$OUTER_NGINX_CONTAINER"; then
-    echo "Error: outer Nginx container '$OUTER_NGINX_CONTAINER' is not running. Start it with: pixi run infra-up" >&2
+  if ! "$CONTAINER_CLI" ps --format '{{.Names}}' | grep -qx "$OUTER_NGINX_CONTAINER"; then
+    echo "Error: outer Nginx container '$OUTER_NGINX_CONTAINER' is not running. Start it with: pixi run infra-up-${INFRA_ENV_MODE}" >&2
     exit 1
   fi
 
   # Validate syntax inside outer Nginx container; exit non-zero without reloading on failure
-  docker exec "$OUTER_NGINX_CONTAINER" nginx -t
+  "$CONTAINER_CLI" exec "$OUTER_NGINX_CONTAINER" nginx -t
 
   # Reload outer Nginx (fall back to restart if reload is unsupported)
-  if ! docker exec "$OUTER_NGINX_CONTAINER" nginx -s reload; then
+  if ! "$CONTAINER_CLI" exec "$OUTER_NGINX_CONTAINER" nginx -s reload; then
     echo "nginx -s reload failed; restarting $OUTER_NGINX_CONTAINER..."
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart nginx
+    build_compose_args "$ENV_FILE"
+    "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" restart nginx
   fi
 
   echo "Outer Nginx ($OUTER_NGINX_CONTAINER) validated and reloaded successfully."
 }
 
+# Parse command and optional --dev / --prod flag
 cmd="${1:-help}"
 shift || true
+
+cli_env=""
+remaining_args=()
+for arg in "$@"; do
+  case "$arg" in
+    --dev) cli_env="dev" ;;
+    --prod) cli_env="prod" ;;
+    *) remaining_args+=("$arg") ;;
+  esac
+done
+
+resolve_env_mode "$cli_env"
+
 case "$cmd" in
   up)
     require_env
+    detect_runtime
+    detect_compose
+    print_runtime_banner
     resolve_host_ids
     ensure_data_dirs
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d
+    preflight_checks
+    build_compose_args "$ENV_FILE"
+    "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" up -d
     ;;
   down)
     require_env
+    detect_runtime
+    detect_compose
+    print_runtime_banner
     resolve_host_ids
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" down
+    build_compose_args "$ENV_FILE"
+    "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" down
     ;;
   status)
-    docker ps --filter "name=nibmg-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+    detect_runtime
+    print_runtime_banner
+    "$CONTAINER_CLI" ps --filter "name=nibmg-" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
     echo "---"
-    curl -s -o /dev/null -w "Outer Nginx (80): HTTP %{http_code}\n" http://127.0.0.1/ || true
-    curl -s -o /dev/null -w "Outer Nginx /analytics (80): HTTP %{http_code}\n" http://127.0.0.1/analytics || true
-    curl -s -o /dev/null -w "Gatus (8090): HTTP %{http_code}\n" http://127.0.0.1:8090/ || true
-    curl -s -o /dev/null -w "Rybbit Backend (8010): HTTP %{http_code}\n" http://127.0.0.1:8010/api/health || true
-    curl -s -o /dev/null -w "Rybbit Client (3010): HTTP %{http_code}\n" http://127.0.0.1:3010/analytics || true
+    curl -s -o /dev/null -w "Outer Nginx HTTP  (80):  HTTP %{http_code}\n" http://127.0.0.1/ || true
+    if [[ "$INFRA_ENV_MODE" == "prod" ]]; then
+      curl -s -o /dev/null --resolve "${DOMAIN}:443:127.0.0.1" -w "Outer Nginx HTTPS (443): HTTP %{http_code}\n" "https://${DOMAIN}/" || true
+      curl -s -o /dev/null --resolve "${DOMAIN}:443:127.0.0.1" -w "Outer Nginx /analytics:  HTTP %{http_code}\n" "https://${DOMAIN}/analytics" || true
+    else
+      curl -s -o /dev/null -w "Outer Nginx /analytics:  HTTP %{http_code}\n" http://127.0.0.1/analytics || true
+    fi
+    curl -s -o /dev/null -w "Gatus (8090):            HTTP %{http_code}\n" http://127.0.0.1:8090/ || true
+    curl -s -o /dev/null -w "Rybbit Backend (8010):   HTTP %{http_code}\n" http://127.0.0.1:8010/api/health || true
+    curl -s -o /dev/null -w "Rybbit Client (3010):    HTTP %{http_code}\n" http://127.0.0.1:3010/analytics || true
     ;;
   sync-owner)
     require_env
+    detect_runtime
+    detect_compose
+    print_runtime_banner
     resolve_host_ids
     ensure_data_dirs
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" down
-    docker run --rm -v "$ROOT_DIR/data:/target" redis:7.4-alpine \
-      sh -c "chown -R ${HOST_UID}:${HOST_GID} /target && chmod 700 /target/rybbit/postgres"
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d
+    build_compose_args "$ENV_FILE"
+    "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" down
+    if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
+      echo "Rootless Podman uses userns_mode=keep-id; ensuring local data/ permissions directly..."
+      chmod 700 "$ROOT_DIR/data/rybbit/postgres" 2>/dev/null || true
+    else
+      "$CONTAINER_CLI" run --rm -v "$ROOT_DIR/data:/target" redis:7.4-alpine \
+        sh -c "chown -R ${HOST_UID}:${HOST_GID} /target && chmod 700 /target/rybbit/postgres"
+    fi
+    "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" up -d
     ;;
   sync-portals)
-    sync_portals "$@"
+    detect_runtime
+    detect_compose
+    sync_portals "${remaining_args[@]}"
+    ;;
+  cert-setup)
+    detect_runtime
+    cert_setup
     ;;
   validate)
-    docker compose --env-file "$ENV_EXAMPLE" -f "$COMPOSE_FILE" config --quiet
-    echo "Docker Compose config: OK"
+    detect_runtime
+    detect_compose
+    print_runtime_banner
+    for mode in dev prod; do
+      INFRA_ENV_MODE="$mode"
+      build_compose_args "$ENV_EXAMPLE"
+      "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" config --quiet
+      echo "Compose config (${mode}): OK"
+    done
     ;;
   *)
-    echo "Usage: $0 {up|down|status|sync-owner|sync-portals [--prune]|validate}" >&2
+    cat >&2 <<EOF
+Usage: $0 <command> [--dev|--prod]
+
+Commands:
+  up [--dev|--prod]             Start shared infra stack (auto-detects Docker/Podman)
+  down [--dev|--prod]           Stop shared infra stack
+  status [--dev|--prod]         Show container status & endpoint health checks
+  sync-owner [--dev|--prod]     Re-sync data/ directory ownership and restart stack
+  sync-portals [--prune]        Sync portal Nginx snippets & reload outer Nginx
+  cert-setup                    Install Certbot deploy hook & sync TLS certs to data/certs/
+  validate                      Validate dev & prod Compose configurations
+EOF
     exit 1
     ;;
 esac

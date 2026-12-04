@@ -1,11 +1,17 @@
 # projectmem - NIBMG_RESEARCH_PORTALS
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 ## Project purpose
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
+- [DONE] #0008 Qualys SSL Labs flags TLS 1.2 CBC and CAMELLIA ciphers as WEAK when ssl_ciphers is omitted in Nginx [infra/nginx/main.prod.conf] (fixed)
+- [DONE] #0007 curl -I https://research.nibmg.ac.in hangs from inside the server due to NAT hairpinning on institutional firewall [infra/manage.sh] (fixed)
+- [DONE] #0006 Rootless nibmg-nginx fails with Permission denied reading root-owned /etc/letsencrypt/live certs and binding ports 80/443 [infra/nginx/main.prod.conf] (fixed)
+- [DONE] #0005 Rootless Podman containers with user: HOST_UID:HOST_GID (postgres, redis, clickhouse, gatus, geoipupdate) fail with Permission denied on data/ bind mounts [infra/docker-compose.yml] (fixed)
+- [DONE] #0004 Legacy python docker-compose v1 fails with FileNotFoundError on Podman and podman-compose 1.0.6 fails on relative --env-file, service_healthy, and leaves unlabeled infra_infra_net [infra/manage.sh] (fixed)
+- [DONE] #0003 infra/manage.sh fails with 'docker: command not found' on Podman servers where docker is only a bash alias [infra/manage.sh] (fixed)
 - [DONE] #0002 rybbit-backend fails ClickHouse auth as 'default' user when CLICKHOUSE_USER is set to 'rybbit' [infra/docker-compose.yml] (fixed)
 - [DONE] #0001 nibmg-rybbit-clickhouse aborts on startup: BackgroundSchedulePool requests 512 threads but pids_limit was 256 [infra/docker-compose.yml] (fixed)
 
@@ -19,6 +25,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Added outer Nginx container (nibmg-nginx, network_mode: host, 127.0.0.1:8088) mounting infra/nginx/portals.d:ro and infra/nginx/maintenance:ro, plus pixi run infra-sync-portals [--prune] to collect portal snippets/maintenance pages as regular 0644 files, run nginx -t inside nibmg-nginx, and... [infra/manage.sh]
 - Outer nibmg-nginx container now listens publicly on port 80 (IPv4 + IPv6) as the primary reverse proxy (host nginx stopped); dedicated Rybbit root-origin block remains on 127.0.0.1:8089. [infra/nginx/main.conf]
 - Rybbit is served under /analytics on port 80 via a custom nibmg-rybbit-client:v2.9.2-analytics build (Next.js basePath=/analytics, NEXT_PUBLIC_BACKEND_URL=/analytics, Better Auth basePath=/analytics/api/auth) and origin-only RYBBIT_BASE_URL on rybbit-backend; temporary 127.0.0.1:8089 block removed. [infra/rybbit-client/Dockerfile]
+- Split infra Compose and outer Nginx into dev (infra/docker-compose.dev.yml + main.dev.conf, HTTP-only) and prod (infra/docker-compose.prod.yml + main.prod.conf, HTTPS + ACME webroot + HSTS) overlays plus automatic rootless Podman overlay (infra/docker-compose.podman.yml), driven by... [infra/manage.sh]
 
 ## Notes
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
@@ -27,28 +34,29 @@ Replace this placeholder with a concise description of what this project does, w
 - Rybbit v2.9.2 ships with a built-in GeoIP database (ASN + City) and also supports MaxMind GeoLite2-City.mmdb auto-updates via once MaxMind credentials are added to infra/.env. [infra/docker-compose.yml]
 - Prebuilt Rybbit v2.9.2 requires a root-origin server block (no /rybbit subpath) routing /api/ to 127.0.0.1:8010 and / to 127.0.0.1:3010; wired on 127.0.0.1:8089 in infra/nginx/main.conf for local access (use a subdomain like analytics.nibmg.ac.in in production). [infra/nginx/main.conf]
 - RYBBIT_BASE_URL must match the browser access origin (e.g. http://10.10.6.80 or https://portals.nibmg.ac.in). Set RYBBIT_NODE_ENV=development when accessing over plain HTTP LAN IP so Better Auth omits Secure on session cookies (use production under HTTPS). Nginx forwards root public/ asset paths... [infra/nginx/portals.d/rybbit.conf]
+- Workflow rule: after any change in this repository, always run projectmem to record why the change was made and what triggered it, then re-export CLAUDE.md. [AGENTS.md]
 
 ## Key files
+- `infra/manage.sh`
 - `infra/docker-compose.yml`
+- `infra/nginx/main.prod.conf`
+- `nginx/main.conf`
 - `nginx/portals.d/dbgenvoc.conf`
 - `infra/.env.example`
 - `infra/.env`
 - `infra/nginx/main.conf`
-- `nginx/main.conf`
-- `portals/.gitkeep`
+- `infra/docker-compose.podman.yml`
 - `docker-compose.yml`
+- `portals/.gitkeep`
 - `/var/www/maintenance/dbgenvoc.html`
 - `/var/www/maintenance/dbgenvoc.flag`
 - `README.md`
 - `portals/dbgenvoc_v1/.env`
 - `infra/nginx/portals.d`
-- `infra/manage.sh`
 - `infra/rybbit-client/Dockerfile`
 - `Next.js`
-- `/countries.geojson`
-- `//10.10.6.80`
+- `/subdivisions.json`
 - `infra/nginx/portals.d/rybbit.conf`
-- `//portals.nibmg.ac.in`
 
 ## Open questions
 - None logged yet.

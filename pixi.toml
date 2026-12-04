@@ -7,10 +7,16 @@ version = "0.1.0"
 
 [tasks]
 infra-up = "bash infra/manage.sh up"
+infra-up-dev = "bash infra/manage.sh up --dev"
+infra-up-prod = "bash infra/manage.sh up --prod"
 infra-down = "bash infra/manage.sh down"
+infra-down-dev = "bash infra/manage.sh down --dev"
+infra-down-prod = "bash infra/manage.sh down --prod"
 infra-status = "bash infra/manage.sh status"
+infra-status-prod = "bash infra/manage.sh status --prod"
 infra-sync-owner = "bash infra/manage.sh sync-owner"
 infra-sync-portals = "bash infra/manage.sh sync-portals"
+infra-cert-setup = "bash infra/manage.sh cert-setup"
 infra-validate = "bash infra/manage.sh validate"
 
 [dependencies]
