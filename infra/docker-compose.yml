@@ -54,7 +54,7 @@ services:
     mem_limit: 256m
     pids_limit: 128
     networks:
-      - infra_net
+      - nibmg-infra-network
 
   geoipupdate:
     image: ghcr.io/maxmind/geoipupdate:v7.1.0
@@ -71,7 +71,7 @@ services:
     mem_limit: 128m
     pids_limit: 64
     networks:
-      - infra_net
+      - nibmg-infra-network
 
   rybbit-postgres:
     image: postgres:17.4-alpine
@@ -93,7 +93,7 @@ services:
     mem_limit: 512m
     pids_limit: 128
     networks:
-      - infra_net
+      - nibmg-infra-network
 
   rybbit-redis:
     image: redis:7.4-alpine
@@ -111,7 +111,7 @@ services:
     mem_limit: 256m
     pids_limit: 64
     networks:
-      - infra_net
+      - nibmg-infra-network
 
   rybbit-clickhouse:
     image: clickhouse/clickhouse-server:25.4-alpine
@@ -134,7 +134,7 @@ services:
     mem_limit: 1536m
     pids_limit: 1024
     networks:
-      - infra_net
+      - nibmg-infra-network
 
   rybbit-backend:
     image: ghcr.io/rybbit-io/rybbit-backend:v2.9.2
@@ -172,7 +172,7 @@ services:
     mem_limit: 512m
     pids_limit: 128
     networks:
-      - infra_net
+      - nibmg-infra-network
 
   rybbit-client:
     image: nibmg-rybbit-client:v2.9.2-analytics
@@ -196,8 +196,9 @@ services:
     mem_limit: 512m
     pids_limit: 128
     networks:
-      - infra_net
+      - nibmg-infra-network
 
 networks:
-  infra_net:
+  nibmg-infra-network:
+    name: nibmg-infra-network
     driver: bridge

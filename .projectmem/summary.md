@@ -27,6 +27,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Outer nibmg-nginx container now listens publicly on port 80 (IPv4 + IPv6) as the primary reverse proxy (host nginx stopped); dedicated Rybbit root-origin block remains on 127.0.0.1:8089. [infra/nginx/main.conf]
 - Rybbit is served under /analytics on port 80 via a custom nibmg-rybbit-client:v2.9.2-analytics build (Next.js basePath=/analytics, NEXT_PUBLIC_BACKEND_URL=/analytics, Better Auth basePath=/analytics/api/auth) and origin-only RYBBIT_BASE_URL on rybbit-backend; temporary 127.0.0.1:8089 block removed. [infra/rybbit-client/Dockerfile]
 - Split infra Compose and outer Nginx into dev (infra/docker-compose.dev.yml + main.dev.conf, HTTP-only) and prod (infra/docker-compose.prod.yml + main.prod.conf, HTTPS + ACME webroot + HSTS) overlays plus automatic rootless Podman overlay (infra/docker-compose.podman.yml), driven by... [infra/manage.sh]
+- Renamed shared infra bridge network from infra_net to explicit nibmg-infra-network (name: nibmg-infra-network) in infra/docker-compose.yml and infra/manage.sh for clear host-level identification, and documented Rootless Podman (with podman-docker + docker-compose-v2 + podman.socket) as the... [infra/docker-compose.yml]
 
 ## Notes
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
@@ -43,6 +44,7 @@ Replace this placeholder with a concise description of what this project does, w
 - `infra/nginx/main.prod.conf`
 - `nginx/main.conf`
 - `nginx/portals.d/dbgenvoc.conf`
+- `README.md`
 - `infra/.env.example`
 - `infra/.env`
 - `infra/nginx/main.conf`
@@ -52,12 +54,11 @@ Replace this placeholder with a concise description of what this project does, w
 - `/var/www/maintenance/dbgenvoc.html`
 - `/var/www/maintenance/dbgenvoc.flag`
 - `portals/dbgenvoc_v1/.env`
-- `README.md`
 - `infra/nginx/portals.d`
-- `Next.js`
 - `infra/rybbit-client/Dockerfile`
-- `/ruby.png`
-- `/countries.geojson`
+- `Next.js`
+- `//portals.nibmg.ac.in`
+- `/countries.json`
 
 ## Open questions
 - None logged yet.

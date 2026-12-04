@@ -82,7 +82,46 @@ All persistent databases, GeoIP files, and host Nginx logs/cache are stored loca
 | `data/nginx/logs/` | Outer Nginx (`nibmg-nginx`) | `access.log`, `error.log` |
 | `data/nginx/cache/` | Outer Nginx (`nibmg-nginx`) | `portals_cache` proxy cache |
 
-`infra/manage.sh` auto-detects **Docker** and **Podman** (both rootless and rootful): on rootless Podman it automatically enables `podman.socket`, exports `DOCKER_HOST`, applies `infra/docker-compose.podman.yml` (`userns_mode: keep-id`), and checks unprivileged port / registry / TLS prerequisites before starting.
+`infra/manage.sh` auto-detects **Docker** and **Podman** (both rootless and rootful): on rootless Podman it automatically enables `podman.socket`, exports `DOCKER_HOST`, applies `infra/docker-compose.podman.yml` (`userns_mode: keep-id`), and checks unprivileged port / registry / TLS prerequisites before starting. All internal shared-infra services communicate over the dedicated `nibmg-infra-network` bridge network.
+
+### Preferred Container Runtime: Rootless Podman (Recommended for Production)
+
+**Rootless Podman** is preferred over Docker Engine for production NIBMG servers because:
+- **No root daemon:** Podman is daemonless, eliminating a persistent root-privileged background service.
+- **Rootless isolation:** Containers run under a regular unprivileged host user (e.g., `nibmg`) using Linux user namespaces, shrinking the blast radius of any container breakout.
+- **Drop-in Docker compatibility:** Pairing `podman` + `podman-docker` + `docker-compose-v2` (over the user `podman.socket`) gives full Compose v2 support (`depends_on: condition: service_healthy`, `build:`, `healthcheck`, `pids_limit`) while avoiding legacy Python `docker-compose` v1 and older `podman-compose 1.0.x` bugs.
+
+#### One-Time Rootless Podman Host Setup (Ubuntu / Debian)
+
+```bash
+# 1. Install Podman, the docker CLI shim, and Docker Compose v2
+#    (remove legacy python docker-compose v1 / podman-compose 1.0.x if present)
+sudo apt remove -y docker-compose podman-compose 2>/dev/null || true
+sudo apt update && sudo apt install -y podman podman-docker docker-compose-v2
+
+# 2. Point Podman's compose provider to Docker Compose v2
+mkdir -p ~/.config/containers
+cat <<'EOF' > ~/.config/containers/containers.conf
+[engine]
+compose_providers = ["/usr/libexec/docker/cli-plugins/docker-compose"]
+EOF
+
+# 3. Enable rootless Podman socket and export DOCKER_HOST for your shell
+systemctl --user enable --now podman.socket
+echo 'export DOCKER_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"' >> ~/.bashrc
+source ~/.bashrc
+
+# 4. Allow rootless ports 80/443 (nibmg-nginx), Redis memory overcommit, and Docker Hub short names
+sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80 vm.overcommit_memory=1
+echo "net.ipv4.ip_unprivileged_port_start=80" | sudo tee /etc/sysctl.d/99-podman-ports.conf
+echo "vm.overcommit_memory = 1" | sudo tee /etc/sysctl.d/99-redis.conf
+echo 'unqualified-search-registries = ["docker.io"]' | sudo tee /etc/containers/registries.conf.d/dockerhub.conf
+
+# 5. Verify (should report Podman + Docker Compose v2)
+podman --version && docker compose version
+```
+
+*(Standard Docker Engine is also fully supported for local development — `infra/manage.sh` detects the runtime automatically and skips the rootless Podman overlay on Docker.)*
 
 ### Development (HTTP only, port 80)
 

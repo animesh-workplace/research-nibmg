@@ -293,15 +293,15 @@ preflight_checks() {
     fi
   fi
 
-  # 3. Clean up stale unlabeled infra_infra_net left over from podman-compose 1.0.x
-  if "$CONTAINER_CLI" network inspect infra_infra_net >/dev/null 2>&1; then
+  # 3. Clean up stale unlabeled nibmg-infra-network (e.g. left over from podman-compose 1.0.x)
+  if "$CONTAINER_CLI" network inspect nibmg-infra-network >/dev/null 2>&1; then
     local net_label
-    net_label="$("$CONTAINER_CLI" network inspect infra_infra_net --format '{{index .Labels "com.docker.compose.network"}}' 2>/dev/null || true)"
-    if [[ "$net_label" != "infra_net" ]]; then
-      echo "Found stale network 'infra_infra_net' without Compose v2 labels. Recreating..."
-      "$CONTAINER_CLI" network rm infra_infra_net >/dev/null 2>&1 || {
-        echo "Error: could not remove stale network 'infra_infra_net' (containers still attached)." >&2
-        echo "Remove leftover containers first, then run: $CONTAINER_CLI network rm infra_infra_net" >&2
+    net_label="$("$CONTAINER_CLI" network inspect nibmg-infra-network --format '{{index .Labels "com.docker.compose.network"}}' 2>/dev/null || true)"
+    if [[ "$net_label" != "nibmg-infra-network" ]]; then
+      echo "Found stale network 'nibmg-infra-network' without Compose v2 labels. Recreating..."
+      "$CONTAINER_CLI" network rm nibmg-infra-network >/dev/null 2>&1 || {
+        echo "Error: could not remove stale network 'nibmg-infra-network' (containers still attached)." >&2
+        echo "Remove leftover containers first, then run: $CONTAINER_CLI network rm nibmg-infra-network" >&2
         exit 1
       }
     fi
