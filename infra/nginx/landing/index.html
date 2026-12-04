@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BRIC-NIBMG — Research Portals</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --border: #e2e8f0;
+        --border-hover: #2563eb;
+        --ink: #0f172a;
+        --ink-soft: #475569;
+        --ink-muted: #64748b;
+        --accent: #2563eb;
+        --badge-bg: #eff6ff;
+        --badge-ink: #1d4ed8;
+        --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+        --shadow-hover: 0 8px 20px -6px rgba(37, 99, 235, 0.16);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1120;
+          --surface: #111827;
+          --border: #1e293b;
+          --border-hover: #38bdf8;
+          --ink: #f1f5f9;
+          --ink-soft: #94a3b8;
+          --ink-muted: #64748b;
+          --accent: #38bdf8;
+          --badge-bg: rgba(56, 189, 248, 0.12);
+          --badge-ink: #7dd3fc;
+          --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+          --shadow-hover: 0 10px 24px -8px rgba(56, 189, 248, 0.22);
+        }
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.5;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      header {
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .header-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 68px;
+        padding: 12px 0;
+      }
+
+      .brand {
+        font-size: 1.05rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        text-decoration: none;
+      }
+
+      .brand span {
+        font-weight: 500;
+        color: var(--ink-muted);
+        margin-left: 6px;
+        font-size: 0.85rem;
+      }
+
+      .header-links {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .header-links a {
+        font-size: 0.88rem;
+        font-weight: 500;
+        color: var(--ink-soft);
+        text-decoration: none;
+      }
+
+      .header-links a:hover {
+        color: var(--accent);
+      }
+
+      main {
+        flex: 1;
+        padding: 56px 0 64px;
+      }
+
+      .eyebrow {
+        margin: 0 0 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+
+      .lead {
+        margin: 0 0 36px;
+        max-width: 58ch;
+        color: var(--ink-soft);
+        font-size: 1rem;
+      }
+
+      .section-title {
+        margin: 0 0 16px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+        gap: 18px;
+        margin-bottom: 40px;
+      }
+
+      .card {
+        display: flex;
+        flex-direction: column;
+        padding: 22px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        text-decoration: none;
+        color: inherit;
+        transition:
+          border-color 0.16s ease,
+          transform 0.16s ease,
+          box-shadow 0.16s ease;
+      }
+
+      .card:hover {
+        border-color: var(--border-hover);
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-hover);
+      }
+
+      .card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .card h2 {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 650;
+        letter-spacing: -0.015em;
+      }
+
+      .route {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: var(--badge-bg);
+        color: var(--badge-ink);
+      }
+
+      .card p {
+        margin: 0 0 16px;
+        font-size: 0.9rem;
+        color: var(--ink-soft);
+        flex: 1;
+      }
+
+      .card-cta {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      .ops-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .ops-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 0.88rem;
+        font-weight: 500;
+        text-decoration: none;
+        transition: border-color 0.15s ease, color 0.15s ease;
+      }
+
+      .ops-pill:hover {
+        border-color: var(--border-hover);
+        color: var(--accent);
+      }
+
+      .ops-pill code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.78rem;
+        color: var(--ink-muted);
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 18px 0;
+        font-size: 0.82rem;
+        color: var(--ink-muted);
+      }
+
+      .footer-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      footer a {
+        color: var(--ink-soft);
+        text-decoration: none;
+      }
+
+      footer a:hover {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap header-inner">
+        <a class="brand" href="/">
+          BRIC-NIBMG <span>/ Research Portals</span>
+        </a>
+        <nav class="header-links" aria-label="Operations">
+          <a href="/status/">System Status</a>
+          <a href="https://www.nibmg.ac.in" target="_blank" rel="noopener noreferrer">
+            nibmg.ac.in &#8599;
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <p class="eyebrow">National Institute of Biomedical Genomics</p>
+        <h1>Research Portals</h1>
+        <p class="lead">
+          Central directory for genomics databases, surveillance hubs, and
+          research web portals hosted at BRIC-NIBMG.
+        </p>
+
+        <h2 class="section-title">Portals</h2>
+        <div class="grid">
+          <a class="card" href="/dbgenvoc/">
+            <div class="card-top">
+              <h2>dbGENVOC</h2>
+              <span class="route">/dbgenvoc</span>
+            </div>
+            <p>
+              Oral Cancer Genomic Variants Database providing searchable somatic
+              and germline variant datasets.
+            </p>
+            <span class="card-cta">Open portal &rarr;</span>
+          </a>
+
+          <a class="card" href="/fibroscape/">
+            <div class="card-top">
+              <h2>FibroScape</h2>
+              <span class="route">/fibroscape</span>
+            </div>
+            <p>
+              Interactive genomics and transcriptomics research portal for
+              fibrosis studies.
+            </p>
+            <span class="card-cta">Open portal &rarr;</span>
+          </a>
+
+          <a class="card" href="/insacog/">
+            <div class="card-top">
+              <h2>INSACOG DataHub</h2>
+              <span class="route">/insacog</span>
+            </div>
+            <p>
+              Genomic surveillance data hub and query platform for SARS-CoV-2
+              lineage monitoring.
+            </p>
+            <span class="card-cta">Open portal &rarr;</span>
+          </a>
+        </div>
+
+        <h2 class="section-title">Operations &amp; Monitoring</h2>
+        <div class="ops-row">
+          <a class="ops-pill" href="/status/">
+            System Status <code>/status/</code>
+          </a>
+          <a class="ops-pill" href="/analytics">
+            Analytics <code>/analytics</code>
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <div class="wrap footer-inner">
+        <span>BRIC-NIBMG &mdash; Kalyani, West Bengal, India</span>
+        <a href="/status/">Service Health Dashboard</a>
+      </div>
+    </footer>
+  </body>
+</html>
