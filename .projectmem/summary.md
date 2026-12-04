@@ -6,6 +6,7 @@ _Last updated: 2026-12-04_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
+- [DONE] #0010 nibmg-nginx default worker_processes auto spawns ~55 workers on high-core-count servers, risking fork failure against pids_limit: 64 during nginx -s reload (spotted via ss -tulnp) [infra/docker-compose.yml] (fixed)
 - [DONE] #0009 detect_runtime() in infra/manage.sh misidentified Podman as Docker when real docker CLI was installed alongside docker-compose-v2 or DOCKER_HOST pointed to podman.sock, skipping docker-compose.podman.yml (userns_mode: keep-id) and causing Postgres Permission denied [infra/manage.sh] (fixed)
 - [DONE] #0008 Qualys SSL Labs flags TLS 1.2 CBC and CAMELLIA ciphers as WEAK when ssl_ciphers is omitted in Nginx [infra/nginx/main.prod.conf] (fixed)
 - [DONE] #0007 curl -I https://research.nibmg.ac.in hangs from inside the server due to NAT hairpinning on institutional firewall [infra/manage.sh] (fixed)
@@ -49,16 +50,16 @@ Replace this placeholder with a concise description of what this project does, w
 - `infra/.env`
 - `infra/nginx/main.conf`
 - `infra/docker-compose.podman.yml`
-- `portals/.gitkeep`
 - `docker-compose.yml`
-- `/var/www/maintenance/dbgenvoc.html`
+- `portals/.gitkeep`
 - `/var/www/maintenance/dbgenvoc.flag`
+- `/var/www/maintenance/dbgenvoc.html`
 - `portals/dbgenvoc_v1/.env`
 - `infra/nginx/portals.d`
 - `infra/rybbit-client/Dockerfile`
 - `Next.js`
-- `//portals.nibmg.ac.in`
-- `/countries.json`
+- `/countries.geojson`
+- `infra/nginx/portals.d/rybbit.conf`
 
 ## Open questions
 - None logged yet.
