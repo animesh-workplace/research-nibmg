@@ -8,6 +8,7 @@ storage:
 ui:
   title: NIBMG Research Portals — Status
   header: NIBMG Research Portals
+  default-sort-by: group
   custom-css: |
     /* Hide Gatus GitHub link */
     #social,
@@ -22,10 +23,18 @@ ui:
     #tooltip > div > div:has(> div > div.text-red-500) {
       display: none !important;
     }
+    /* Hide Search / Filter by / Sort by panel */
+    div:has(> div > div > #search-input) {
+      display: none !important;
+    }
+    /* Hide "Powered by Gatus" footer */
+    footer {
+      display: none !important;
+    }
 
 endpoints:
   - name: dbGENVOC
-    group: Research Portals
+    group: dbGENVOC
     # Reaches host Nginx via host.docker.internal (or use http://host.docker.internal:8001/dbgenvoc/api/health.php
     # to probe the dbGENVOC container directly, bypassing host Nginx maintenance mode).
     url: "http://host.docker.internal/dbgenvoc/api/health.php"
@@ -37,30 +46,89 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
 
-  # ---------------------------------------------------------------------------
-  # Uncomment when INSACOG DataHub is deployed
-  # ---------------------------------------------------------------------------
-  # - name: INSACOG DataHub (Web)
-  #   group: Research Portals
-  #   url: "http://host.docker.internal/insacog-datahub/"
-  #   interval: 60s
-  #   headers:
-  #     User-Agent: "Gatus/1.0"
-  #   client:
-  #     timeout: 10s
-  #   conditions:
-  #     - "[STATUS] == 200"
-  #
-  # - name: INSACOG DataHub (API)
-  #   group: Research Portals
-  #   url: "http://host.docker.internal/insacog-datahub/api/health"
-  #   interval: 60s
-  #   headers:
-  #     User-Agent: "Gatus/1.0"
-  #   client:
-  #     timeout: 10s
-  #   conditions:
-  #     - "[STATUS] == 200"
+  - name: FibroScape (Web)
+    group: FibroScape
+    url: "http://host.docker.internal/fibroscape/health"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+
+  - name: FibroScape (API)
+    group: FibroScape
+    url: "http://host.docker.internal/fibroscape/api/health"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+
+  - name: FibroScape (Database)
+    group: FibroScape
+    url: "http://host.docker.internal/fibroscape/api/health/db"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].database == ok"
+
+  - name: INSACOG DataHub (Web)
+    group: INSACOG DataHub
+    url: "http://host.docker.internal/insacog/"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: INSACOG DataHub (API)
+    group: INSACOG DataHub
+    url: "http://host.docker.internal/insacog/api/health/"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+      - "[BODY].database == ok"
+
+  - name: INSACOG DataHub (Message Broker)
+    group: INSACOG DataHub
+    url: "http://host.docker.internal/insacog/api/health/redis/"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+
+  - name: INSACOG DataHub (Task Queue)
+    group: INSACOG DataHub
+    url: "http://host.docker.internal/insacog/api/health/celery/"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
 
   # ---------------------------------------------------------------------------
   # Shared Infrastructure — Rybbit Analytics

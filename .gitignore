@@ -35,6 +35,10 @@ data/
 .projectmem/watch.pid
 .projectmem/watch.log
 
+# Machine-specific local AI agent hook configs (contain absolute host paths)
+.claude/
+.codex/
+
 .projectmem/events.jsonl
 .projectmem/watch.pid
 .projectmem/watch.log
