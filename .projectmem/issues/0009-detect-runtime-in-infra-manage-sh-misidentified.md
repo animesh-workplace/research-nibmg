@@ -1,0 +1,4 @@
+# #0009 detect_runtime() in infra/manage.sh misidentified Podman as Docker when real docker CLI was installed alongside docker-compose-v2 or DOCKER_HOST pointed to podman.sock, skipping docker-compose.podman.yml (userns_mode: keep-id) and causing Postgres Permission denied
+
+- 2026-12-04T15:22:51Z `issue`: detect_runtime() in infra/manage.sh misidentified Podman as Docker when real docker CLI was installed alongside docker-compose-v2 or DOCKER_HOST pointed to podman.sock, skipping docker-compose.podman.yml (userns_mode: keep-id) and causing Postgres Permission denied [infra/manage.sh]
+- 2026-12-04T15:22:52Z `fix`: Updated detect_runtime() in infra/manage.sh to detect Podman via DOCKER_HOST=*podman*, absence of /var/run/docker.sock when podman exists, and docker info output before falling back to Docker [infra/manage.sh]

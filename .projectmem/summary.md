@@ -6,6 +6,7 @@ _Last updated: 2026-12-04_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
+- [DONE] #0009 detect_runtime() in infra/manage.sh misidentified Podman as Docker when real docker CLI was installed alongside docker-compose-v2 or DOCKER_HOST pointed to podman.sock, skipping docker-compose.podman.yml (userns_mode: keep-id) and causing Postgres Permission denied [infra/manage.sh] (fixed)
 - [DONE] #0008 Qualys SSL Labs flags TLS 1.2 CBC and CAMELLIA ciphers as WEAK when ssl_ciphers is omitted in Nginx [infra/nginx/main.prod.conf] (fixed)
 - [DONE] #0007 curl -I https://research.nibmg.ac.in hangs from inside the server due to NAT hairpinning on institutional firewall [infra/manage.sh] (fixed)
 - [DONE] #0006 Rootless nibmg-nginx fails with Permission denied reading root-owned /etc/letsencrypt/live certs and binding ports 80/443 [infra/nginx/main.prod.conf] (fixed)
@@ -46,17 +47,17 @@ Replace this placeholder with a concise description of what this project does, w
 - `infra/.env`
 - `infra/nginx/main.conf`
 - `infra/docker-compose.podman.yml`
-- `docker-compose.yml`
 - `portals/.gitkeep`
+- `docker-compose.yml`
 - `/var/www/maintenance/dbgenvoc.html`
 - `/var/www/maintenance/dbgenvoc.flag`
-- `README.md`
 - `portals/dbgenvoc_v1/.env`
+- `README.md`
 - `infra/nginx/portals.d`
-- `infra/rybbit-client/Dockerfile`
 - `Next.js`
-- `/subdivisions.json`
-- `infra/nginx/portals.d/rybbit.conf`
+- `infra/rybbit-client/Dockerfile`
+- `/ruby.png`
+- `/countries.geojson`
 
 ## Open questions
 - None logged yet.

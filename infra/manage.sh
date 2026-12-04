@@ -88,8 +88,18 @@ detect_runtime() {
     fi
     RUNTIME="docker"
     CONTAINER_CLI="docker"
+  elif [[ "${DOCKER_HOST:-}" == *podman* ]] && command -v podman >/dev/null 2>&1; then
+    RUNTIME="podman"
+    CONTAINER_CLI="podman"
   elif command -v docker >/dev/null 2>&1; then
     if docker --version 2>&1 | grep -qi "podman"; then
+      RUNTIME="podman"
+      CONTAINER_CLI="$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)"
+    elif command -v podman >/dev/null 2>&1 && [[ ! -S /var/run/docker.sock ]]; then
+      # Docker CLI (e.g. installed alongside docker-compose-v2) with no Docker daemon -> use Podman
+      RUNTIME="podman"
+      CONTAINER_CLI="podman"
+    elif docker info 2>&1 | grep -qi "podman"; then
       RUNTIME="podman"
       CONTAINER_CLI="$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)"
     else
