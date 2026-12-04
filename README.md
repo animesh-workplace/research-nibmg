@@ -99,11 +99,15 @@ All persistent databases, GeoIP files, and host Nginx logs/cache are stored loca
 sudo apt remove -y docker-compose podman-compose 2>/dev/null || true
 sudo apt update && sudo apt install -y podman podman-docker docker-compose-v2
 
-# 2. Point Podman's compose provider to Docker Compose v2
+# 2. Point Podman's compose provider to Docker Compose v2 and disable default ping_group_range sysctl
+#    (prevents `crun: write to /proc/sys/net/ipv4/ping_group_range: Invalid argument` under userns_mode: keep-id)
 mkdir -p ~/.config/containers
 cat <<'EOF' > ~/.config/containers/containers.conf
 [engine]
 compose_providers = ["/usr/libexec/docker/cli-plugins/docker-compose"]
+
+[containers]
+default_sysctls = []
 EOF
 
 # 3. Enable rootless Podman socket and export DOCKER_HOST for your shell

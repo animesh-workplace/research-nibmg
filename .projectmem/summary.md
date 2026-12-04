@@ -6,6 +6,7 @@ _Last updated: 2026-12-04_
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
 
 ## Recent issues
+- [DONE] #0011 Rootless Podman with userns_mode: keep-id fails on container start with 'crun: write to /proc/sys/net/ipv4/ping_group_range: Invalid argument' [README.md] (fixed)
 - [DONE] #0010 nibmg-nginx default worker_processes auto spawns ~55 workers on high-core-count servers, risking fork failure against pids_limit: 64 during nginx -s reload (spotted via ss -tulnp) [infra/docker-compose.yml] (fixed)
 - [DONE] #0009 detect_runtime() in infra/manage.sh misidentified Podman as Docker when real docker CLI was installed alongside docker-compose-v2 or DOCKER_HOST pointed to podman.sock, skipping docker-compose.podman.yml (userns_mode: keep-id) and causing Postgres Permission denied [infra/manage.sh] (fixed)
 - [DONE] #0008 Qualys SSL Labs flags TLS 1.2 CBC and CAMELLIA ciphers as WEAK when ssl_ciphers is omitted in Nginx [infra/nginx/main.prod.conf] (fixed)
@@ -15,7 +16,7 @@ Replace this placeholder with a concise description of what this project does, w
 - [DONE] #0004 Legacy python docker-compose v1 fails with FileNotFoundError on Podman and podman-compose 1.0.6 fails on relative --env-file, service_healthy, and leaves unlabeled infra_infra_net [infra/manage.sh] (fixed)
 - [DONE] #0003 infra/manage.sh fails with 'docker: command not found' on Podman servers where docker is only a bash alias [infra/manage.sh] (fixed)
 - [DONE] #0002 rybbit-backend fails ClickHouse auth as 'default' user when CLICKHOUSE_USER is set to 'rybbit' [infra/docker-compose.yml] (fixed)
-- [DONE] #0001 nibmg-rybbit-clickhouse aborts on startup: BackgroundSchedulePool requests 512 threads but pids_limit was 256 [infra/docker-compose.yml] (fixed)
+- ...and 1 older fixed issue not shown (`pjm search`, or `get_issue(issue_id)` via MCP)
 
 ## Decisions
 - Single host Nginx reverse proxy (nginx/main.conf + portals.d/*.conf) routes all portals; all upstream services bind strictly to 127.0.0.1 only. Port registry: dbgenvoc=8001 (/dbgenvoc), insacog-datahub=3002/8002 (/insacog-datahub, /insacog-datahub/api), rybbit=3010/8010 (/rybbit, /rybbit/api)... [nginx/main.conf]
@@ -42,24 +43,24 @@ Replace this placeholder with a concise description of what this project does, w
 ## Key files
 - `infra/manage.sh`
 - `infra/docker-compose.yml`
+- `README.md`
 - `infra/nginx/main.prod.conf`
 - `nginx/main.conf`
 - `nginx/portals.d/dbgenvoc.conf`
-- `README.md`
 - `infra/.env.example`
 - `infra/.env`
 - `infra/nginx/main.conf`
 - `infra/docker-compose.podman.yml`
-- `docker-compose.yml`
 - `portals/.gitkeep`
-- `/var/www/maintenance/dbgenvoc.flag`
+- `docker-compose.yml`
 - `/var/www/maintenance/dbgenvoc.html`
+- `/var/www/maintenance/dbgenvoc.flag`
 - `portals/dbgenvoc_v1/.env`
 - `infra/nginx/portals.d`
 - `infra/rybbit-client/Dockerfile`
 - `Next.js`
 - `/countries.geojson`
-- `infra/nginx/portals.d/rybbit.conf`
+- `//10.10.6.80`
 
 ## Open questions
 - None logged yet.
