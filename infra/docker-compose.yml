@@ -33,6 +33,7 @@ services:
       - ./nginx/portals.d:/etc/nginx/portals.d:ro
       - ./nginx/maintenance:/var/www/maintenance:ro
       - ./nginx/landing:/var/www/landing:ro
+      - ./nginx/privacy:/var/www/privacy:ro
       - ../data/nginx/logs:/var/log/nginx
       - ../data/nginx/cache:/var/cache/nginx/portals
     mem_limit: 128m
@@ -125,6 +126,7 @@ services:
       CLICKHOUSE_PASSWORD: ${RYBBIT_CLICKHOUSE_PASSWORD:?Set RYBBIT_CLICKHOUSE_PASSWORD in infra/.env}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     volumes:
+      - ./clickhouse/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
       - ../data/rybbit/clickhouse:/var/lib/clickhouse
       - ../data/rybbit/clickhouse-logs:/var/log/clickhouse-server
     healthcheck:

@@ -144,6 +144,29 @@ endpoints:
       - "[STATUS] == 200"
       - "[BODY].status == ok"
 
+  - name: OraRaksha (Web)
+    group: OraRaksha
+    url: "http://host.docker.internal/oraraksha/"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: OraRaksha (API)
+    group: OraRaksha
+    url: "http://host.docker.internal/oraraksha/api/health"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+
   # ---------------------------------------------------------------------------
   # Shared Infrastructure — Rybbit Analytics
   # ---------------------------------------------------------------------------

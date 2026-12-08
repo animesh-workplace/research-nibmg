@@ -1,6 +1,6 @@
-# projectmem - NIBMG_RESEARCH_PORTALS
+# projectmem - nc-spark
 
-_Last updated: 2026-12-04_
+_Last updated: 2026-12-05_
 
 ## Project purpose
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
@@ -30,6 +30,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Rybbit is served under /analytics on port 80 via a custom nibmg-rybbit-client:v2.9.2-analytics build (Next.js basePath=/analytics, NEXT_PUBLIC_BACKEND_URL=/analytics, Better Auth basePath=/analytics/api/auth) and origin-only RYBBIT_BASE_URL on rybbit-backend; temporary 127.0.0.1:8089 block removed. [infra/rybbit-client/Dockerfile]
 - Split infra Compose and outer Nginx into dev (infra/docker-compose.dev.yml + main.dev.conf, HTTP-only) and prod (infra/docker-compose.prod.yml + main.prod.conf, HTTPS + ACME webroot + HSTS) overlays plus automatic rootless Podman overlay (infra/docker-compose.podman.yml), driven by... [infra/manage.sh]
 - Renamed shared infra bridge network from infra_net to explicit nibmg-infra-network (name: nibmg-infra-network) in infra/docker-compose.yml and infra/manage.sh for clear host-level identification, and documented Rootless Podman (with podman-docker + docker-compose-v2 + podman.socket) as the... [infra/docker-compose.yml]
+- NC-SPARK deployment uses an independent repo-root Compose stack at /nc-spark behind portals.nibmg.ac.in; Anubis binds 127.0.0.1:8003, with isolated internal Nginx, Redis and local ClickHouse cache while remote scores ClickHouse remains external. Portal setup assets are versioned at the nc-spark...
 
 ## Notes
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
@@ -39,6 +40,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Prebuilt Rybbit v2.9.2 requires a root-origin server block (no /rybbit subpath) routing /api/ to 127.0.0.1:8010 and / to 127.0.0.1:3010; wired on 127.0.0.1:8089 in infra/nginx/main.conf for local access (use a subdomain like analytics.nibmg.ac.in in production). [infra/nginx/main.conf]
 - RYBBIT_BASE_URL must match the browser access origin (e.g. http://10.10.6.80 or https://portals.nibmg.ac.in). Set RYBBIT_NODE_ENV=development when accessing over plain HTTP LAN IP so Better Auth omits Secure on session cookies (use production under HTTPS). Nginx forwards root public/ asset paths... [infra/nginx/portals.d/rybbit.conf]
 - Workflow rule: after any change in this repository, always run projectmem to record why the change was made and what triggered it, then re-export CLAUDE.md. [AGENTS.md]
+- NC-SPARK database.sqlite3 has hg_tilesets rows with absolute paths from its older checkout under Noncoding_Project_Work/NC_SPARK; deployment preparation seeds only static hg_tilesets records, rewrites paths to /app/database/tilesets, and excludes user/session/upload data.
 
 ## Key files
 - `infra/manage.sh`
@@ -51,16 +53,16 @@ Replace this placeholder with a concise description of what this project does, w
 - `infra/.env`
 - `infra/nginx/main.conf`
 - `infra/docker-compose.podman.yml`
-- `portals/.gitkeep`
 - `docker-compose.yml`
-- `/var/www/maintenance/dbgenvoc.html`
+- `portals/.gitkeep`
 - `/var/www/maintenance/dbgenvoc.flag`
+- `/var/www/maintenance/dbgenvoc.html`
 - `portals/dbgenvoc_v1/.env`
 - `infra/nginx/portals.d`
-- `infra/rybbit-client/Dockerfile`
 - `Next.js`
+- `infra/rybbit-client/Dockerfile`
+- `infra/nginx/portals.d/rybbit.conf`
 - `/countries.geojson`
-- `//10.10.6.80`
 
 ## Open questions
 - None logged yet.
