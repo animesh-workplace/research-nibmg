@@ -20,3 +20,6 @@ services:
 
   rybbit-clickhouse:
     userns_mode: keep-id
+
+  rustfs:
+    userns_mode: keep-id

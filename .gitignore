@@ -6,6 +6,10 @@
 portals/*
 !portals/.gitkeep
 
+# Static object-storage buckets served read-only by Nginx / mirrored to MinIO
+buckets/*
+!buckets/.gitkeep
+
 # Legacy archival backups (e.g. old SQL dumps)
 old/
 

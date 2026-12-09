@@ -1,6 +1,6 @@
-# projectmem - nc-spark
+# projectmem - NIBMG_RESEARCH_PORTALS
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-09_
 
 ## Project purpose
 Replace this placeholder with a concise description of what this project does, who it serves, and the main technologies or runtime assumptions.
@@ -31,6 +31,8 @@ Replace this placeholder with a concise description of what this project does, w
 - Split infra Compose and outer Nginx into dev (infra/docker-compose.dev.yml + main.dev.conf, HTTP-only) and prod (infra/docker-compose.prod.yml + main.prod.conf, HTTPS + ACME webroot + HSTS) overlays plus automatic rootless Podman overlay (infra/docker-compose.podman.yml), driven by... [infra/manage.sh]
 - Renamed shared infra bridge network from infra_net to explicit nibmg-infra-network (name: nibmg-infra-network) in infra/docker-compose.yml and infra/manage.sh for clear host-level identification, and documented Rootless Podman (with podman-docker + docker-compose-v2 + podman.socket) as the... [infra/docker-compose.yml]
 - NC-SPARK deployment uses an independent repo-root Compose stack at /nc-spark behind portals.nibmg.ac.in; Anubis binds 127.0.0.1:8003, with isolated internal Nginx, Redis and local ClickHouse cache while remote scores ClickHouse remains external. Portal setup assets are versioned at the nc-spark...
+- Added top-level buckets/ directory (gitignored via buckets/* + !buckets/.gitkeep) for read-only static resource distribution via nibmg-nginx (/oraraksha-s3/ from infra/nginx/buckets.d/oraraksha-s3.conf) plus pinned MinIO S3 mirror (127.0.0.1:9000/9001, data/minio/) and...
+- Replaced MinIO with pinned Apache-2.0 RustFS (rustfs/rustfs:1.0.7) for the secondary S3 mirror on 127.0.0.1:9000-9001 (data/rustfs/) and switched bucket-mirror to pinned amazon/aws-cli:2.27.20 because MinIO removed public minio/minio community images and quay.io/minio/aistor/minio requires a...
 
 ## Notes
 - portals/dbgenvoc_v1 is an existing independent portal repo; do not modify its internal app code or .env automatically. Set HTTP_PORT=8001 in portals/dbgenvoc_v1/.env to match nginx/portals.d/dbgenvoc.conf. [README.md]
@@ -41,28 +43,30 @@ Replace this placeholder with a concise description of what this project does, w
 - RYBBIT_BASE_URL must match the browser access origin (e.g. http://10.10.6.80 or https://portals.nibmg.ac.in). Set RYBBIT_NODE_ENV=development when accessing over plain HTTP LAN IP so Better Auth omits Secure on session cookies (use production under HTTPS). Nginx forwards root public/ asset paths... [infra/nginx/portals.d/rybbit.conf]
 - Workflow rule: after any change in this repository, always run projectmem to record why the change was made and what triggered it, then re-export CLAUDE.md. [AGENTS.md]
 - NC-SPARK database.sqlite3 has hg_tilesets rows with absolute paths from its older checkout under Noncoding_Project_Work/NC_SPARK; deployment preparation seeds only static hg_tilesets records, rewrites paths to /app/database/tilesets, and excludes user/session/upload data.
+- New feature: feat(nginx): serve /privacy page and sync oraraksha + clickhouse low-memory infra updates [infra/nginx/landing/index.html]
+- New feature: feat(nginx): serve /privacy page and sync oraraksha + clickhouse low-memory infra updates [infra/nginx/landing/index.html]
 
 ## Key files
 - `infra/manage.sh`
 - `infra/docker-compose.yml`
-- `README.md`
 - `infra/nginx/main.prod.conf`
+- `README.md`
+- `infra/nginx/main.conf`
+- `CLAUDE.md`
 - `nginx/main.conf`
 - `nginx/portals.d/dbgenvoc.conf`
 - `infra/.env.example`
 - `infra/.env`
-- `infra/nginx/main.conf`
 - `infra/docker-compose.podman.yml`
+- `infra/clickhouse/low-memory.xml`
+- `infra/gatus-config.yaml`
+- `infra/nginx/maintenance/oraraksha.html`
+- `infra/nginx/portals.d/oraraksha.conf`
+- `infra/nginx/landing/index.html`
+- `infra/nginx/main.dev.conf`
 - `docker-compose.yml`
 - `portals/.gitkeep`
-- `/var/www/maintenance/dbgenvoc.flag`
 - `/var/www/maintenance/dbgenvoc.html`
-- `portals/dbgenvoc_v1/.env`
-- `infra/nginx/portals.d`
-- `Next.js`
-- `infra/rybbit-client/Dockerfile`
-- `infra/nginx/portals.d/rybbit.conf`
-- `/countries.geojson`
 
 ## Open questions
 - None logged yet.

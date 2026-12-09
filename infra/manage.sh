@@ -10,6 +10,8 @@ ENV_FILE="$ROOT_DIR/infra/.env"
 ENV_EXAMPLE="$ROOT_DIR/infra/.env.example"
 OUTER_NGINX_CONTAINER="${OUTER_NGINX_CONTAINER:-nibmg-nginx}"
 PORTALS_D_DIR="$ROOT_DIR/infra/nginx/portals.d"
+BUCKETS_D_DIR="$ROOT_DIR/infra/nginx/buckets.d"
+BUCKETS_DIR="$ROOT_DIR/buckets"
 MAINTENANCE_DIR="$ROOT_DIR/infra/nginx/maintenance"
 
 # Static shared-infra snippets preserved even when --prune is passed
@@ -249,6 +251,8 @@ ensure_data_dirs() {
     "$ROOT_DIR/data/gatus" \
     "$ROOT_DIR/data/geoip" \
     "$ROOT_DIR/data/certs" \
+    "$ROOT_DIR/data/rustfs" \
+    "$ROOT_DIR/data/rustfs-logs" \
     "$ROOT_DIR/data/rybbit/postgres" \
     "$ROOT_DIR/data/rybbit/redis" \
     "$ROOT_DIR/data/rybbit/clickhouse" \
@@ -256,8 +260,10 @@ ensure_data_dirs() {
     "$ROOT_DIR/data/nginx/logs" \
     "$ROOT_DIR/data/nginx/cache" \
     "$PORTALS_D_DIR" \
+    "$BUCKETS_D_DIR" \
+    "$BUCKETS_DIR" \
     "$MAINTENANCE_DIR"
-  chmod 755 "$PORTALS_D_DIR" "$MAINTENANCE_DIR"
+  chmod 755 "$PORTALS_D_DIR" "$BUCKETS_D_DIR" "$MAINTENANCE_DIR"
   chmod 700 "$ROOT_DIR/data/rybbit/postgres" 2>/dev/null || true
 }
 
@@ -483,6 +489,102 @@ sync_portals() {
   echo "Outer Nginx ($OUTER_NGINX_CONTAINER) validated and reloaded successfully."
 }
 
+bucket_publish() {
+  local bucket_name="oraraksha"
+  local source_dir=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --from)
+        source_dir="${2:-}"
+        shift 2
+        ;;
+      -*)
+        echo "Unknown option for bucket-publish: $1" >&2
+        exit 1
+        ;;
+      *)
+        bucket_name="$1"
+        shift
+        ;;
+    esac
+  done
+
+  local target_dir="$BUCKETS_DIR/$bucket_name"
+  mkdir -p "$target_dir"
+
+  # Temporarily unlock for controlled update
+  chmod -R u+w "$target_dir"
+
+  if [[ -n "$source_dir" ]]; then
+    if [[ ! -d "$source_dir" ]]; then
+      echo "Error: source directory '$source_dir' does not exist." >&2
+      chmod -R a-w "$target_dir"
+      exit 1
+    fi
+    if ! command -v rsync >/dev/null 2>&1; then
+      echo "Error: 'rsync' is required for --from sync." >&2
+      chmod -R a-w "$target_dir"
+      exit 1
+    fi
+    echo "Syncing '$source_dir/' -> '$target_dir/'..."
+    rsync -a --delete --exclude 'SHA256SUMS' "$source_dir/" "$target_dir/"
+  fi
+
+  echo "Generating SHA256SUMS in $target_dir..."
+  (
+    cd "$target_dir"
+    find . -type f ! -name SHA256SUMS | sort | xargs -r sha256sum > SHA256SUMS
+  )
+
+  # Re-lock read-only for distribution
+  chmod -R a-w "$target_dir"
+  echo "Published and locked read-only: $target_dir"
+}
+
+bucket_mirror() {
+  local bucket_name="${1:-oraraksha}"
+  local s3_bucket="${2:-${bucket_name}-resources}"
+  local source_dir="$BUCKETS_DIR/$bucket_name"
+
+  if [[ ! -d "$source_dir" ]]; then
+    echo "Error: bucket directory '$source_dir' does not exist." >&2
+    exit 1
+  fi
+
+  local s3_user s3_pass
+  s3_user="$(read_env_var S3_ACCESS_KEY "$ENV_FILE")"
+  s3_user="${s3_user:-$(read_env_var MINIO_ROOT_USER "$ENV_FILE")}"
+  s3_pass="$(read_env_var S3_SECRET_KEY "$ENV_FILE")"
+  s3_pass="${s3_pass:-$(read_env_var MINIO_ROOT_PASSWORD "$ENV_FILE")}"
+  if [[ -z "$s3_user" || -z "$s3_pass" ]]; then
+    echo "Error: S3_ACCESS_KEY/S3_SECRET_KEY (or MINIO_ROOT_USER/MINIO_ROOT_PASSWORD) must be set in $ENV_FILE." >&2
+    exit 1
+  fi
+
+  local policy_json
+  policy_json="{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetBucketLocation\",\"s3:ListBucket\"],\"Resource\":[\"arn:aws:s3:::${s3_bucket}\"]},{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":[\"*\"]},\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::${s3_bucket}/*\"]}]}"
+
+  echo "Mirroring '$source_dir/' -> RustFS S3 bucket '$s3_bucket' (public read-only)..."
+  "$CONTAINER_CLI" run --rm \
+    --network nibmg-infra-network \
+    -v "$source_dir:/source:ro" \
+    -e "AWS_ACCESS_KEY_ID=$s3_user" \
+    -e "AWS_SECRET_ACCESS_KEY=$s3_pass" \
+    -e "AWS_DEFAULT_REGION=us-east-1" \
+    -e "S3_BUCKET=$s3_bucket" \
+    -e "POLICY_JSON=$policy_json" \
+    --entrypoint /bin/sh \
+    amazon/aws-cli:2.27.20 \
+    -c 'set -e
+        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket "$S3_BUCKET" >/dev/null 2>&1 || \
+          aws --endpoint-url http://rustfs:9000 s3 mb "s3://${S3_BUCKET}"
+        aws --endpoint-url http://rustfs:9000 s3 sync /source "s3://${S3_BUCKET}" --delete
+        aws --endpoint-url http://rustfs:9000 s3api put-bucket-policy --bucket "$S3_BUCKET" --policy "$POLICY_JSON"'
+
+  echo "RustFS S3 mirror complete: s3://${s3_bucket} (public read-only policy applied)."
+}
+
 # Parse command and optional --dev / --prod flag
 cmd="${1:-help}"
 shift || true
@@ -535,6 +637,12 @@ case "$cmd" in
     curl -s -o /dev/null -w "Gatus (8090):            HTTP %{http_code}\n" http://127.0.0.1:8090/ || true
     curl -s -o /dev/null -w "Rybbit Backend (8010):   HTTP %{http_code}\n" http://127.0.0.1:8010/api/health || true
     curl -s -o /dev/null -w "Rybbit Client (3010):    HTTP %{http_code}\n" http://127.0.0.1:3010/analytics || true
+    curl -s -o /dev/null -w "RustFS S3 API (9000):    HTTP %{http_code}\n" http://127.0.0.1:9000/health || true
+    if [[ "$INFRA_ENV_MODE" == "prod" ]]; then
+      curl -s -o /dev/null --resolve "${DOMAIN}:443:127.0.0.1" -w "OraRaksha S3 (HTTPS):    HTTP %{http_code}\n" "https://${DOMAIN}/oraraksha-s3/SHA256SUMS" || true
+    else
+      curl -s -o /dev/null -w "OraRaksha S3 (HTTP):     HTTP %{http_code}\n" http://127.0.0.1/oraraksha-s3/SHA256SUMS || true
+    fi
     ;;
   sync-owner)
     require_env
@@ -563,6 +671,14 @@ case "$cmd" in
     detect_runtime
     cert_setup
     ;;
+  bucket-publish)
+    bucket_publish "${remaining_args[@]}"
+    ;;
+  bucket-mirror)
+    require_env
+    detect_runtime
+    bucket_mirror "${remaining_args[@]}"
+    ;;
   validate)
     detect_runtime
     detect_compose
@@ -585,6 +701,8 @@ Commands:
   sync-owner [--dev|--prod]     Re-sync data/ directory ownership and restart stack
   sync-portals [--prune]        Sync portal Nginx snippets & reload outer Nginx
   cert-setup                    Install Certbot deploy hook & sync TLS certs to data/certs/
+  bucket-publish [name] [--from dir]  Sync (optional), regenerate SHA256SUMS, and lock buckets/<name> read-only
+  bucket-mirror [name] [s3-bucket]    Mirror buckets/<name> to RustFS S3 and set public read-only policy
   validate                      Validate dev & prod Compose configurations
 EOF
     exit 1

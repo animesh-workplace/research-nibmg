@@ -167,6 +167,18 @@ endpoints:
       - "[STATUS] == 200"
       - "[BODY].status == ok"
 
+  - name: OraRaksha (Resources Bucket)
+    group: OraRaksha
+    url: "http://host.docker.internal/oraraksha-s3/SHA256SUMS"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+      insecure: true
+    conditions:
+      - "[STATUS] == 200"
+
   # ---------------------------------------------------------------------------
   # Shared Infrastructure — Rybbit Analytics
   # ---------------------------------------------------------------------------
@@ -184,6 +196,17 @@ endpoints:
   - name: Rybbit Analytics (UI)
     group: Shared Infrastructure
     url: "http://rybbit-client:3002/analytics"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: RustFS (S3 Mirror)
+    group: Shared Infrastructure
+    url: "http://rustfs:9000/health"
     interval: 60s
     headers:
       User-Agent: "Gatus/1.0"

@@ -60,6 +60,7 @@ This repository (`NIBMG_RESEARCH_PORTALS`) is the **host-level server operations
 | `infra/gatus-config.yaml` | Gatus health checks for live portals + templates for upcoming portals | Yes |
 | `infra/.env.example` | Placeholder environment variables for `infra/` (never commit real secrets) | Yes |
 | `infra/.env` | Production secrets for `infra/` | **No (gitignored)** |
+| `buckets/*` | Static read-only object-storage buckets mounted `:ro` into `nibmg-nginx` (e.g., `buckets/oraraksha/` -> `/oraraksha-s3/`) | **No (gitignored)** |
 | `portals/*` | Independent portal app repositories (each has its own Git repo & `docker-compose.yml`) | **No (gitignored)** |
 | `.projectmem/` | Persistent project memory (`events.jsonl`, `summary.md`, `plan.md`, `PROJECT_MAP.md`) | Yes (except `watch.pid`/`watch.log`) |
 
@@ -73,6 +74,8 @@ Never publish any container port on `0.0.0.0`. Only host Nginx listens publicly 
 | `insacog-datahub` | `/insacog-datahub`, `/insacog-datahub/api` | `127.0.0.1:3002` (web), `127.0.0.1:8002` (API) | Upcoming portal |
 | `rybbit` | `/analytics`, `/analytics/api` | `127.0.0.1:3010` (UI), `127.0.0.1:8010` (API) | Subpath `/analytics` (custom client build); Postgres, Redis & ClickHouse internal-only |
 | `gatus` | `/status` | `127.0.0.1:8090` | Uses `host.docker.internal` to probe host Nginx |
+| `oraraksha-s3` | `/oraraksha-s3/` | Static (`buckets/oraraksha/`) | Read-only static bucket served directly by `nibmg-nginx` (HTTP range reads enabled, `gzip off`) |
+| `rustfs` | Localhost / dedicated subdomain only | `127.0.0.1:9000` (S3 API), `127.0.0.1:9001` (Console) | Secondary read-only S3 mirror (`rustfs/rustfs:1.0.7`) populated via `pixi run bucket-mirror`; never reverse-proxied under a sub-path |
 
 ## Guardrails for Agents
 

@@ -18,6 +18,8 @@ infra-sync-owner = "bash infra/manage.sh sync-owner"
 infra-sync-portals = "bash infra/manage.sh sync-portals"
 infra-cert-setup = "bash infra/manage.sh cert-setup"
 infra-validate = "bash infra/manage.sh validate"
+bucket-publish = "bash infra/manage.sh bucket-publish"
+bucket-mirror = "bash infra/manage.sh bucket-mirror"
 
 [dependencies]
 uv = ">=0.13.12,<0.14"
