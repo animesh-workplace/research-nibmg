@@ -10,11 +10,13 @@
     <asynchronous_insert_log remove="1"/>
     <asynchronous_metric_log remove="1"/>
     <error_log remove="1"/>
+    <latency_log remove="1"/>
     <metric_log remove="1"/>
     <opentelemetry_span_log remove="1"/>
     <part_log remove="1"/>
     <processors_profile_log remove="1"/>
     <query_log remove="1"/>
+    <query_metric_log remove="1"/>
     <query_thread_log remove="1"/>
     <query_views_log remove="1"/>
     <session_log remove="1"/>
@@ -33,4 +35,11 @@
     <background_schedule_pool_size>8</background_schedule_pool_size>
     <background_common_pool_size>4</background_common_pool_size>
     <max_thread_pool_size>256</max_thread_pool_size>
+
+    <!-- Keep MergeTree pool thresholds <= background_pool_size * background_merges_mutations_concurrency_ratio (4 * 2 = 8) -->
+    <merge_tree>
+        <number_of_free_entries_in_pool_to_lower_max_size_of_merge>4</number_of_free_entries_in_pool_to_lower_max_size_of_merge>
+        <number_of_free_entries_in_pool_to_execute_mutation>4</number_of_free_entries_in_pool_to_execute_mutation>
+        <number_of_free_entries_in_pool_to_execute_optimize_entire_partition>4</number_of_free_entries_in_pool_to_execute_optimize_entire_partition>
+    </merge_tree>
 </clickhouse>
