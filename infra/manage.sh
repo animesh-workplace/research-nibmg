@@ -937,7 +937,6 @@ case "$cmd" in
     "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" down
     # Portals keep their own state (e.g. portals/dbgenvoc_v1/data/) outside
     # infra data/; a HOST_USER change must not leave those stale-owned.
-    local portal_data
     for portal_data in "$ROOT_DIR"/portals/*/data; do
       [[ -d "$portal_data" ]] || continue
       if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
