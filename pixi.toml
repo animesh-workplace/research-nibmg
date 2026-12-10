@@ -20,6 +20,9 @@ infra-cert-setup = "bash infra/manage.sh cert-setup"
 infra-validate = "bash infra/manage.sh validate"
 bucket-publish = "bash infra/manage.sh bucket-publish"
 bucket-mirror = "bash infra/manage.sh bucket-mirror"
+infra-doctor = "bash infra/manage.sh doctor"
+infra-backup = "bash infra/manage.sh backup"
+portal-add = "bash infra/manage.sh portal-add"
 
 [dependencies]
 uv = ">=0.13.12,<0.14"
