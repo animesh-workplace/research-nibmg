@@ -893,17 +893,19 @@ portal_manage() {
 
   # List all portals and their compose state; needs no container runtime.
   if [[ "$action" == "ls" ]]; then
-    local d n
-    printf "%-22s %-12s %s\n" "PORTAL" "STATE" "DIR"
+    local d n tmp
+    printf "%-22s %-12s %-8s %s\n" "PORTAL" "STATE" "TEMP" "DIR"
     for d in "$ROOT_DIR"/portals/*/; do
       [[ -f "${d}docker-compose.yml" ]] || continue
       n="$(basename "$d")"
+      tmp=""
+      [[ -f "${d}.temporary" ]] && tmp="yes"
       local state="no compose binary"
       if command -v "$CONTAINER_CLI" >/dev/null 2>&1; then
         state="$("$CONTAINER_CLI" compose -f "${d}docker-compose.yml" ps --format '{{.State}}' 2>/dev/null | sort -u | tr '\n' ',' )"
         state="${state:-stopped}"
       fi
-      printf "%-22s %-12s %s\n" "$n" "${state%,}" "$d"
+      printf "%-22s %-12s %-8s %s\n" "$n" "${state%,}" "$tmp" "$d"
     done
     return 0
   fi
@@ -1029,6 +1031,133 @@ GATUSEOF
   echo "Next: put content in buckets/$bucket_name/ then 'pixi run bucket-publish $bucket_name'."
 }
 
+# ---------------------------------------------------------------------------
+# portal-temp / portal-temp-rm: throwaway portal on a pre-declared route.
+#   pixi run portal-temp mytest --port 8097 --image nginx:alpine --path /mytest
+#   ... iterate/test ... then: pixi run portal-temp-rm mytest --yes
+# Uses the full dual-runtime scaffold, so a temp portal obeys the same
+# loopback-only + UID + read-only rules as permanent ones.
+# ---------------------------------------------------------------------------
+portal_temp() {
+  local name="" port="" path="" image=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --port)  port="${2:-}"; shift 2 ;;
+      --path)  path="${2:-}"; shift 2 ;;
+      --image) image="${2:-}"; shift 2 ;;
+      -*) echo "Unknown option for portal-temp: $1" >&2; exit 1 ;;
+      *) name="${1}"; shift ;;
+    esac
+  done
+  [[ -n "$name" ]] || { echo "Usage: manage.sh portal-temp <name> --port <loopback-port> --image <image> [--path /<route>]" >&2; exit 1; }
+  [[ "$port" =~ ^[0-9]+$ ]] || { echo "Error: --port <number> is required." >&2; exit 1; }
+  [[ -n "$image" ]] || { echo "Error: --image <image> is required for a temp portal (e.g. nginx:alpine)." >&2; exit 1; }
+  path="${path:-/${name}}"
+
+  # Reuse the portal-add scaffold, then stamp + configure it for instant use.
+  portal_add "$name" --port "$port" --path "$path" --image "$image"
+  touch "$ROOT_DIR/portals/$name/.temporary"
+
+  # Temp portal = runs NOW. Create its .env with the port already set so
+  # infra-sync-portals renders the snippet with the right upstream.
+  if [[ ! -f "$ROOT_DIR/portals/$name/.env" ]]; then
+    sed "s/^HTTP_PORT=.*/HTTP_PORT=$port/" "$ROOT_DIR/portals/$name/.env.example"       > "$ROOT_DIR/portals/$name/.env"
+  fi
+
+  # Gatus: generic images have no /api/health.php - check the route root
+  # instead, and replace the scaffold's endpoint if it was added.
+  local gatus="$ROOT_DIR/infra/gatus-config.yaml"
+  if grep -q "name: $name$" "$gatus" && grep -B1 -A3 "name: $name$" "$gatus" | grep -q "health.php"; then
+    python3 - "$gatus" "$name" "$port" "$path" <<'PY_GATUS'
+import sys, re
+gatus, name, port, path = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+s = open(gatus).read()
+block = ('  - name: %s\n    group: %s\n    url: "http://127.0.0.1:%s%s"\n'
+         '    interval: 60s\n    conditions:\n      - "[STATUS] < 500"\n' % (name, name, port, path))
+s = re.sub(r'\n  - name: %s\n    group: %s\n    url: "[^"]*health\.php"[^\n]*\n    interval: \d+s\n    conditions:\n      - "\[STATUS\] == 200"\n' % (re.escape(name), re.escape(name)),
+           '\n' + block, s, count=1)
+open(gatus, 'w').write(s)
+PY_GATUS
+    echo "Gatus endpoint now checks http://127.0.0.1:$port$path"
+  fi
+
+  # Sync the snippet and bring it up if this machine can; otherwise stage.
+  if command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1; then
+    detect_runtime
+    if "$CONTAINER_CLI" ps --format '{{.Names}}' 2>/dev/null | grep -qx "$OUTER_NGINX_CONTAINER"; then
+      sync_portals
+      portal_manage up "$name"
+      echo
+      echo "Temp portal '$name' is live on route $path (loopback port $port)."
+      echo "Remove it when done: pixi run portal-temp-rm $name --yes"
+      return 0
+    fi
+  fi
+  echo
+  echo "Staged (no container runtime / outer nginx here). On a host with the stack:"
+  echo "  pixi run portal-temp $name --port $port --image $image --path $path"
+  echo "  # or from this checkout: pixi run infra-sync-portals && pixi run portal-up $name"
+}
+
+portal_temp_rm() {
+  local name="" assume_yes=false force=false
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --yes) assume_yes=true; shift ;;
+      --force) assume_yes=true; force=true; shift ;;
+      -*) echo "Unknown option for portal-temp-rm: $1" >&2; exit 1 ;;
+      *) name="${1}"; shift ;;
+    esac
+  done
+  [[ -n "$name" ]] || { echo "Usage: manage.sh portal-temp-rm <name> --yes" >&2; exit 1; }
+  local pdir="$ROOT_DIR/portals/$name"
+  [[ -d "$pdir" ]] || { echo "Error: no portal scaffold at $pdir." >&2; exit 1; }
+  if [[ ! -f "$pdir/.temporary" && "$force" != true ]]; then
+    echo "Error: '$name' is not marked temporary (.temporary missing)." >&2
+    echo "Refusing to remove a permanent portal. Use --force to override." >&2
+    exit 1
+  fi
+  if [[ "$assume_yes" != true ]]; then
+    echo "Refusing to remove without --yes." >&2
+    exit 1
+  fi
+
+  # Stop and remove containers if a runtime is available.
+  if command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1; then
+    detect_runtime
+    if "$CONTAINER_CLI" ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^$name"; then
+      portal_manage down "$name" || true
+    fi
+  fi
+
+  # Deregister: portals.env line, Gatus block, snippet, scaffold.
+  if grep -q "^${name}=" "$PORTALS_ENV" 2>/dev/null; then
+    sed -i "/^${name}=/d" "$PORTALS_ENV"
+    echo "Removed $name from $PORTALS_ENV"
+  fi
+  python3 - "$ROOT_DIR/infra/gatus-config.yaml" "$name" <<'PY_RM'
+import sys, re
+gatus, name = sys.argv[1], sys.argv[2]
+s = open(gatus).read()
+s2 = re.sub(r'\n  - name: %s\n    group: %s\n    url: "http://127\.0\.0\.1:\d+[^"]*"\n    interval: \d+s\n(?:    [a-zA-Z_]+: ?[^\n]*\n)*    conditions:\n(?:      - "[^"]*"\n)+'
+            % (re.escape(name), re.escape(name)), '\n', s, count=1)
+if s2 != s:
+    open(gatus, 'w').write(s2)
+    print("Removed %s Gatus endpoint" % name)
+PY_RM
+  rm -f "$PORTALS_D_DIR/${name}.conf"
+  rm -rf "$pdir"
+  echo "Removed snippet and scaffold for '$name'."
+  if command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1; then
+    if "$CONTAINER_CLI" ps --format '{{.Names}}' 2>/dev/null | grep -qx "$OUTER_NGINX_CONTAINER"; then
+      "$CONTAINER_CLI" exec "$OUTER_NGINX_CONTAINER" nginx -t && "$CONTAINER_CLI" exec "$OUTER_NGINX_CONTAINER" nginx -s reload
+      echo "Outer Nginx reloaded: route removed."
+    fi
+  else
+    echo "Run 'pixi run infra-sync-portals --prune' on the stack host to purge the route."
+  fi
+}
+
 # Parse command and optional --dev / --prod flag
 cmd="${1:-help}"
 shift || true
@@ -1146,6 +1275,12 @@ case "$cmd" in
   portal)
     portal_manage "${remaining_args[@]}"
     ;;
+  portal-temp)
+    portal_temp "${remaining_args[@]}"
+    ;;
+  portal-temp-rm)
+    portal_temp_rm "${remaining_args[@]}"
+    ;;
   backup)
     infra_backup
     ;;
@@ -1195,6 +1330,11 @@ Commands:
   validate                      Validate dev & prod Compose configurations
   doctor                        Preflight: runtime, free ports, DNS, sysctls, SELinux
   portal-add <name> --port N    Scaffold a new dual-runtime portal (Docker + rootless Podman)
+  portal-temp <name> --port N --image IMG [--path /route]
+                                Throwaway test portal on a pre-declared route:
+                                scaffold + register + sync + up in one command
+  portal-temp-rm <name> --yes   Stop, deregister and delete a temp portal (--force
+                                removes a portal without the .temporary marker)
   portal ls                     List all portals and their container state
   portal up|down|restart|logs|ps|pull|exec <name> [args]
                                 Manage one portal's compose stack from here

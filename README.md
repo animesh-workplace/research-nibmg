@@ -268,3 +268,21 @@ pixi run portal-exec dbgenvoc app sh     # shell into a service
 
 Shared infrastructure (outer Nginx, Rybbit, Gatus, RustFS) keeps using the
 `infra-*` tasks from Section 3.
+
+### Temporary portals: test an app on a pre-declared route
+
+Spin up a throwaway portal that is instantly live on a route you name in
+advance (e.g. try a future data-hub build under `/insacog-datahub-dev/`):
+
+```bash
+pixi run portal-temp mytest --port 8097 --image myregistry/mytest:latest --path /mytest
+# route is reserved and served immediately: snippet synced, port registered,
+# Gatus checks the route root. Iterate by pushing new images and
+# pixi run portal-restart mytest.
+pixi run portal-temp-rm mytest --yes      # stop, deregister, delete
+```
+
+Temp portals use the full dual-runtime scaffold (loopback-only bind, UID
+pinning, read-only rootfs, podman overlay) — a test portal cannot weaken the
+contract. `portal-ls` flags them in the TEMP column. `portal-temp-rm` refuses
+to touch a portal without the `.temporary` marker unless you pass `--force`.
