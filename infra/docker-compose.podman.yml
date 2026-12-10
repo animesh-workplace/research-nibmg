@@ -3,7 +3,17 @@
 # Automatically applied by infra/manage.sh when rootless Podman is detected.
 # Maps container HOST_UID:HOST_GID directly to the host user so bind-mounted
 # directories under data/ are writable without Permission denied errors.
-# (Do NOT apply this overlay on Docker Engine, which does not support keep-id.)
+# (Do NOT apply this overlay on Docker Engine, which does not keep-id.)
+#
+# Deliberately EXCLUDED: nibmg-nginx. It runs with network_mode: host and
+# its data/ dirs (logs, cache, certs) are pre-created and chowned by
+# manage.sh (ensure_data_dirs / cert-setup / sync-owner) before start, so
+# keep-id is not needed for it today. If you ever see 'Permission denied'
+# in data/nginx/ on rootless Podman, add it here AND run
+# `pixi run infra-sync-owner` afterwards:
+#
+#   nginx:
+#     userns_mode: keep-id
 
 services:
   gatus:

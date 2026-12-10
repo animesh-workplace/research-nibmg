@@ -242,6 +242,24 @@ resolve_host_ids() {
   HOST_UID="$(id -u "$target_user")"
   HOST_GID="$(id -g "$target_user")"
   export HOST_UID HOST_GID
+
+  # Dual-runtime rule: portal/container UIDs default to the deploy user's
+  # IDs. Docker maps them onto the bind mounts; rootless Podman (keep-id)
+  # runs the container AS this UID, so a mismatch would make the one-shot
+  # init containers' chown fail in prod while working in dev.
+  if [[ -z "${NGINX_UID:-}" ]]; then
+    NGINX_UID="$(read_env_var NGINX_UID "$ENV_FILE")"
+    NGINX_UID="${NGINX_UID:-$HOST_UID}"
+  fi
+  if [[ -z "${NGINX_GID:-}" ]]; then
+    NGINX_GID="$(read_env_var NGINX_GID "$ENV_FILE")"
+    NGINX_GID="${NGINX_GID:-$HOST_GID}"
+  fi
+  if [[ "$IS_ROOTLESS_PODMAN" == true && ( "$NGINX_UID" != "$HOST_UID" || "$NGINX_GID" != "$HOST_GID" ) ]]; then
+    echo "Error: NGINX_UID/NGINX_GID (${NGINX_UID}:${NGINX_GID}) must match HOST_UID/HOST_GID (${HOST_UID}:${HOST_GID}) on rootless Podman (userns_mode: keep-id)." >&2
+    exit 1
+  fi
+  export NGINX_UID NGINX_GID
   echo "Using host owner: ${target_user} (${HOST_UID}:${HOST_GID})"
 }
 
@@ -327,7 +345,15 @@ preflight_checks() {
     fi
   fi
 
-  # 5. Soft warning for Redis memory overcommit
+  # 5. SELinux: rootless Podman bind mounts need container_file_t labels on
+  # an enforcing host; correct Unix ownership alone is not enough there.
+  if [[ "$RUNTIME" == "podman" ]] && command -v getenforce >/dev/null 2>&1 \
+      && [[ "$(getenforce 2>/dev/null)" == "Enforcing" ]]; then
+    echo "SELinux is Enforcing: if containers hit 'Permission denied' on data/ despite correct ownership, run:"
+    echo "  sudo chcon -Rt container_file_t $ROOT_DIR/data"
+  fi
+
+  # 6. Soft warning for Redis memory overcommit
   if [[ -r /proc/sys/vm/overcommit_memory ]]; then
     local overcommit
     overcommit="$(cat /proc/sys/vm/overcommit_memory)"
@@ -909,6 +935,21 @@ case "$cmd" in
     ensure_data_dirs
     build_compose_args "$ENV_FILE"
     "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" down
+    # Portals keep their own state (e.g. portals/dbgenvoc_v1/data/) outside
+    # infra data/; a HOST_USER change must not leave those stale-owned.
+    local portal_data
+    for portal_data in "$ROOT_DIR"/portals/*/data; do
+      [[ -d "$portal_data" ]] || continue
+      if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
+        chown -R "${HOST_UID}:${HOST_GID}" "$portal_data" 2>/dev/null || \
+          echo "Warning: could not chown $portal_data (run inside the deploy user shell)" >&2
+      else
+        "$CONTAINER_CLI" run --rm -v "$portal_data:/target" redis:7.4-alpine \
+          sh -c "chown -R ${HOST_UID}:${HOST_GID} /target"
+      fi
+      echo "Portal data ownership synced: $portal_data"
+    done
+
     if [[ "$IS_ROOTLESS_PODMAN" == true ]]; then
       echo "Rootless Podman uses userns_mode=keep-id; ensuring local data/ permissions directly..."
       chmod 700 "$ROOT_DIR/data/rybbit/postgres" 2>/dev/null || true
