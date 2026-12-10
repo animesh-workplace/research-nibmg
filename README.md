@@ -8,48 +8,47 @@ Each portal lives in its own Git repository under `portals/` (gitignored here) a
 
 All services **must bind to `127.0.0.1` only** (never `0.0.0.0`). Only the host Nginx reverse proxy listens on public interfaces (ports 80/443).
 
+All services **must bind to `127.0.0.1` only** (never `0.0.0.0`). Only the outer Nginx
+container (`nibmg-nginx`, `network_mode: host`) listens on public interfaces (ports 80/443).
+
+This table is generated from **`infra/portals.env`** — the single source of truth.
+`pixi run infra-validate` fails if any Nginx snippet drifts from it. To change a port,
+edit `infra/portals.env` and the portal's own `.env`, then `pixi run infra-sync-portals`.
+
 | Service / Portal | Public Path | Local Bind Address | Component |
 | :--- | :--- | :--- | :--- |
-| **dbGENVOC** | `/dbgenvoc` | `127.0.0.1:8001` | Web + API stack |
-| **INSACOG DataHub** | `/insacog-datahub` | `127.0.0.1:3002` | Web frontend |
-| **INSACOG DataHub** | `/insacog-datahub/api` | `127.0.0.1:8002` | Backend API |
+| **dbGENVOC** | `/dbgenvoc` | `127.0.0.1:8000` | Web + API stack |
+| **INSACOG DataHub** | `/insacog` | `127.0.0.1:8003` | Web + API stack |
+| **Fibroscape** | `/fibroscape` | `127.0.0.1:8002` | Web + API stack |
+| **OraRaksha** | `/oraraksha` | `127.0.0.1:8089` | Web + API stack |
+| **OraRaksha** | `/oraraksha/api` | `127.0.0.1:8088` | API |
 | **Rybbit** | `/analytics` | `127.0.0.1:3010` | Analytics UI |
 | **Rybbit** | `/analytics/api` | `127.0.0.1:8010` | Analytics API |
 | **Gatus** | `/status` | `127.0.0.1:8090` | Status dashboard |
 
-## 1. Host Nginx Setup
+## 1. Outer Nginx (container, not host)
 
-1. Update `server_name` in `nginx/main.conf` to your production FQDN.
-2. Install the main config, portal snippets, and static maintenance pages:
-
-```bash
-sudo cp nginx/main.conf /etc/nginx/sites-available/nibmg-portals.conf
-sudo ln -sfn /etc/nginx/sites-available/nibmg-portals.conf /etc/nginx/sites-enabled/nibmg-portals.conf
-
-sudo mkdir -p /etc/nginx/portals.d
-sudo cp nginx/portals.d/*.conf /etc/nginx/portals.d/
-
-sudo mkdir -p /var/www/maintenance
-sudo cp nginx/maintenance/dbgenvoc.html /var/www/maintenance/dbgenvoc.html
-```
-
-3. Test and reload Nginx:
+The outer Nginx runs as the `nibmg-nginx` container (`network_mode: host`) from the
+`infra/` compose stack — there is **no host Nginx to configure**. Portal snippets and
+maintenance pages are synced from `infra/nginx/` and reloaded automatically:
 
 ```bash
-sudo nginx -t && sudo systemctl reload nginx
+pixi run infra-sync-portals          # render + validate + reload portal snippets
 ```
 
-4. Once TLS certificates are provisioned (e.g., via Certbot), enable the commented HTTPS + HSTS server block in `nginx/main.conf` and redirect port 80 to HTTPS.
+TLS terminates in `nibmg-nginx` (see Section 3, Production): `infra/nginx/main.prod.conf`
+is mounted as its config, certificates are synced into `data/certs/` by
+`pixi run infra-cert-setup`.
 
-### dbGENVOC Port Alignment
+> The old host-Nginx install path (copying `nginx/*.conf` to `/etc/nginx/sites-available/`)
+> was removed: the top-level `nginx/` tree had drifted from `infra/nginx/` (different
+> dbGENVOC ports), which is exactly the kind of drift `pixi run infra-validate` now catches.
 
-In `portals/dbgenvoc_v1/.env`, set:
+### Portal Port Alignment
 
-```dotenv
-HTTP_PORT=8001
-```
-
-This matches the `http://127.0.0.1:8001` upstream in `nginx/portals.d/dbgenvoc.conf`.
+Every portal's loopback port lives in **`infra/portals.env`** (see the registry above).
+For dbGENVOC, set `HTTP_PORT=8000` in `portals/dbgenvoc_v1/.env` so its published port
+matches the `127.0.0.1:8000` upstream in `infra/nginx/portals.d/dbgenvoc.conf`.
 
 ## 2. Planned Maintenance Toggle
 
