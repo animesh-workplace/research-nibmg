@@ -490,7 +490,7 @@ sync_portals() {
 }
 
 bucket_publish() {
-  local bucket_name="oraraksha"
+  local bucket_name=""
   local source_dir=""
 
   while [[ $# -gt 0 ]]; do
@@ -509,6 +509,11 @@ bucket_publish() {
         ;;
     esac
   done
+
+  # Require the bucket explicitly: a typo must not publish into a
+  # silently-defaulted bucket.
+  [[ -n "$bucket_name" ]] || { echo "Usage: manage.sh bucket-publish <bucket-name> [--from dir]" >&2; exit 1; }
+  [[ "$bucket_name" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "Error: bucket name may only contain letters, digits, '-' and '_'." >&2; exit 1; }
 
   local target_dir="$BUCKETS_DIR/$bucket_name"
   mkdir -p "$target_dir"
@@ -534,7 +539,8 @@ bucket_publish() {
   echo "Generating SHA256SUMS in $target_dir..."
   (
     cd "$target_dir"
-    find . -type f ! -name SHA256SUMS | sort | xargs -r sha256sum > SHA256SUMS
+    # -print0/-0: filenames with spaces must not split into wrong paths.
+    find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
   )
 
   # Re-lock read-only for distribution

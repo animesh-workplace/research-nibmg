@@ -1,0 +1,42 @@
+# Template for a static read-only bucket (/__BUCKET_NAME__-s3/).
+# Render: sed "s/__BUCKET_NAME__/oraraksha/g" _bucket.conf.template > __BUCKET_NAME__-s3.conf
+# Publish first: pixi run bucket-publish __BUCKET_NAME__ --from <source-dir>
+# Mirror to S3:  pixi run bucket-mirror __BUCKET_NAME__ [s3-bucket]
+
+location = /__BUCKET_NAME__-s3 {
+    return 301 /__BUCKET_NAME__-s3/;
+}
+
+# Block hidden dotfiles anywhere under the bucket
+location ~ ^/__BUCKET_NAME__-s3/(?:.*/)?\. {
+    deny all;
+    return 404;
+}
+
+location /__BUCKET_NAME__-s3/ {
+    alias /var/www/buckets/__BUCKET_NAME__/;
+
+    limit_except GET HEAD {
+        deny all;
+    }
+
+    # Set `off` only if no client needs HTTP directory listing (rclone lsl/sync).
+    autoindex on;
+    autoindex_exact_size on;
+    autoindex_localtime on;
+
+    disable_symlinks on;
+
+    # Keep gzip off so HTTP Range requests (206) work for samtools/rclone/curl -r.
+    gzip off;
+
+    # Shared per-IP rate/connection limits (zones in nginx.conf)
+    limit_req zone=perip burst=60 nodelay;
+    limit_conn connperip 20;
+
+    # Re-declare baseline security headers (location-level add_header
+    # overrides server-level)
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Accept-Ranges bytes always;
+}

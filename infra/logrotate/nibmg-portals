@@ -1,0 +1,14 @@
+# Logrotate drop-in for the outer Nginx (nibmg-nginx) logs and portal logs.
+# Install on the host (one-time setup):
+#   sudo cp infra/logrotate/nibmg-portals /etc/logrotate.d/nibmg-portals
+# Paths assume the repo lives at the documented location; adjust if different.
+/srv/nibmg-portals/data/nginx/logs/*.log /srv/nibmg-portals/portals/*/data/nginx-logs/*.log {
+    weekly
+    rotate 12
+    size 100M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}
