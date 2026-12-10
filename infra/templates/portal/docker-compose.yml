@@ -1,0 +1,54 @@
+# Portal scaffold: <NAME> web/API stack.
+# Dual-runtime contract (Docker dev / rootless Podman prod):
+#   - publish ONLY on 127.0.0.1 (outer nginx is the only public listener)
+#   - run with user: "${PORTAL_UID}:${PORTAL_GID}" from .env (Docker maps it
+#     to the deploy user; rootless Podman ignores it under keep-id)
+#   - a one-shot *-init container creates/chowns ./data subdirs (never
+#     pre-create them as root on the host)
+#   - docker-compose.podman.yml adds userns_mode: keep-id for UID-pinned services
+services:
+  __PORTAL_NAME__:
+    container_name: __PORTAL_NAME__
+    image: __PORTAL_IMAGE__       # TODO: replace with the portal image
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    mem_limit: 1g
+    pids_limit: 100
+    user: "${PORTAL_UID:-1000}:${PORTAL_GID:-1000}"
+    ports:
+      - "127.0.0.1:${__PORTAL_PORT__}:${__PORTAL_PORT__}"
+    volumes:
+      - ./data/__PORTAL_NAME__:/data
+    healthcheck:                   # TODO: real check for this portal
+      test: ["CMD", "true"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - __PORTAL_NAME__-network
+
+  # One-shot init: creates and chowns ./data before the service starts so
+  # root-created directories can never cause Permission denied on Podman.
+  __PORTAL_NAME__-init:
+    container_name: __PORTAL_NAME__-init
+    image: alpine:3.20
+    restart: "no"
+    user: "0:0"
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 32
+    volumes:
+      - ./data/__PORTAL_NAME__:/data
+    command: sh -c "mkdir -p /data && chown -R ${PORTAL_UID:-1000}:${PORTAL_GID:-1000} /data && chmod 755 /data"
+
+networks:
+  __PORTAL_NAME__-network:
+    name: __PORTAL_NAME__-network
+    driver: bridge

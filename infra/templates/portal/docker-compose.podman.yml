@@ -1,0 +1,6 @@
+# Rootless Podman overlay: maps the container's UID to the deploy user so
+# bind-mounted ./data is writable without Permission denied errors.
+# Applied automatically by infra/manage.sh when rootless Podman is detected.
+services:
+  __PORTAL_NAME__:
+    userns_mode: keep-id

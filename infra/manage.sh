@@ -585,6 +585,256 @@ bucket_mirror() {
   echo "RustFS S3 mirror complete: s3://${s3_bucket} (public read-only policy applied)."
 }
 
+
+# ---------------------------------------------------------------------------
+# Port registry / validation helpers
+# ---------------------------------------------------------------------------
+
+PORTALS_ENV="$ROOT_DIR/infra/portals.env"
+
+check_port_registry() {
+  # Cross-check infra/portals.env against the snippets that actually
+  # proxy traffic: every registered portal must be proxied at its recorded
+  # port, and every proxied loopback port must be registered.
+  [[ -f "$PORTALS_ENV" ]] || { echo "Error: $PORTALS_ENV not found." >&2; exit 1; }
+  local rc=0 line name entry port path p port2 conf
+  local registered_ports=""
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue ;; esac
+    name="${line%%=*}"
+    entry="${line#*=}"
+    port="${entry%%:*}"
+    path="${entry#*:}"
+    registered_ports="$registered_ports $port"
+    if ! grep -Erq "127\.0\.0\.1:${port}\b" "$PORTALS_D_DIR" 2>/dev/null; then
+      echo "Registry drift: portal '$name' (port $port, path $path) is not proxied by any snippet in $PORTALS_D_DIR" >&2
+      rc=1
+    fi
+  done < "$PORTALS_ENV"
+  for conf in "$PORTALS_D_DIR"/*.conf; do
+    [[ -e "$conf" ]] || continue
+    for p in $(grep -oE '127\.0\.0\.1:[0-9]+' "$conf" | sort -u); do
+      port2="${p##*:}"
+      case " $registered_ports " in
+        *" $port2 "*) ;;
+        *) echo "Registry drift: $conf proxies to $p, but port $port2 is not in $PORTALS_ENV" >&2; rc=1 ;;
+      esac
+    done
+  done
+  if [[ "$rc" -eq 0 ]]; then
+    echo "Port registry: OK (no drift between $PORTALS_ENV and $PORTALS_D_DIR)"
+  fi
+  return "$rc"
+}
+
+check_no_placeholder_secrets() {
+  # Running prod with example secrets means Rybbit's auth secret is a
+  # publicly known string — fail before the stack starts, not after.
+  [[ -f "$ENV_FILE" ]] || return 0
+  if grep -qE 'replace_with_|your\.mail@gmail\.com|xxxxxxxxxxxxxxxx' "$ENV_FILE"; then
+    echo "Error: $ENV_FILE still contains placeholder secrets (replace_with_... / example Gmail credentials)." >&2
+    echo "Fill in real values before running in production mode." >&2
+    exit 1
+  fi
+  echo "Secrets: OK (no placeholders in $ENV_FILE)"
+}
+
+check_no_public_binds() {
+  # Every published port must be pinned to 127.0.0.1; only the outer nginx
+  # (network_mode: host) faces the network.
+  local hits
+  hits="$(grep -nE '^[[:space:]]*-[[:space:]]*"?[0-9]+(\.[0-9]+){3}?:?[0-9]+:[0-9]+"?' "$ROOT_DIR"/infra/docker-compose*.yml | grep -v '127\.0\.0\.1' || true)"
+  if [[ -n "$hits" ]]; then
+    echo "Error: services publish ports on public interfaces (must bind 127.0.0.1 only):" >&2
+    echo "$hits" >&2
+    exit 1
+  fi
+  echo "Port binds: OK (all published ports are loopback-pinned)"
+}
+
+check_data_ownership() {
+  resolve_host_ids
+  local d owner bad=0
+  for d in "$ROOT_DIR"/data/*/ "$ROOT_DIR"/data/rybbit/*/; do
+    [[ -d "$d" ]] || continue
+    owner="$(stat -c %U "$d" 2>/dev/null || echo '?')"
+    if [[ "$owner" != "$(id -un "$HOST_UID" 2>/dev/null || echo "$target_user")" && "$owner" != "$(id -un)" && "$owner" != "?" ]]; then
+      echo "Warning: $(realpath "$d") is owned by '$owner', not the deploy user (HOST_UID=$HOST_UID)."
+      echo "         Fix with: pixi run infra-sync-owner"
+      bad=1
+    fi
+  done
+  [[ "$bad" -eq 0 ]] && echo "Data ownership: OK"
+  return 0
+}
+
+# ---------------------------------------------------------------------------
+# Doctor: preflight for a fresh or troubleshooting host
+# ---------------------------------------------------------------------------
+
+infra_doctor() {
+  local ok=0
+  echo "== Runtime =="
+  detect_runtime
+  detect_compose
+  print_runtime_banner
+
+  echo "== Free ports (services bind these on 127.0.0.1) =="
+  local port listening
+  for port in 80 443 8090 3010 8010 9000 9001; do
+    if command -v ss >/dev/null 2>&1; then
+      listening="$(ss -ltn "sport = :$port" 2>/dev/null | tail -n +2 || true)"
+    else
+      listening=""
+    fi
+    if [[ -n "$listening" ]]; then
+      echo "  port $port: IN USE -> $listening"
+    else
+      echo "  port $port: free"
+    fi
+  done
+
+  echo "== DNS =="
+  if getent hosts "$DOMAIN" >/dev/null 2>&1; then
+    echo "  $DOMAIN resolves: $(getent hosts "$DOMAIN" | awk '{print $1}' | head -1)"
+  else
+    echo "  WARNING: $DOMAIN does not resolve from this host"
+    ok=1
+  fi
+
+  echo "== Disk =="
+  df -h "$ROOT_DIR" | tail -1
+
+  echo "== Sysctls =="
+  if [[ -r /proc/sys/net/ipv4/ip_unprivileged_port_start ]]; then
+    echo "  ip_unprivileged_port_start=$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start) (needs <= 80 for rootless Podman)"
+  fi
+  if [[ -r /proc/sys/vm/overcommit_memory ]]; then
+    echo "  vm.overcommit_memory=$(cat /proc/sys/vm/overcommit_memory) (Redis recommends 1)"
+  fi
+
+  echo "== SELinux =="
+  if command -v getenforce >/dev/null 2>&1 && [[ "$(getenforce 2>/dev/null)" == "Enforcing" ]]; then
+    if [[ "$RUNTIME" == "podman" ]]; then
+      echo "  Enforcing + Podman: bind mounts under data/ need container_file_t labels."
+      echo "  If portals hit 'Permission denied' on correct Unix ownership, run:"
+      echo "    sudo chcon -Rt container_file_t $ROOT_DIR/data"
+    else
+      echo "  Enforcing (Docker): usually fine; relabel data/ if you see 'Permission denied':"
+      echo "    sudo chcon -Rt container_file_t $ROOT_DIR/data"
+    fi
+  else
+    echo "  not enforcing (or getenforce absent) - no action needed"
+  fi
+
+  [[ "$ok" -eq 0 ]] && echo "== Doctor: no blockers found =="
+}
+
+# ---------------------------------------------------------------------------
+# portal-add: scaffold a new portal that satisfies the dual-runtime contract
+# ---------------------------------------------------------------------------
+
+portal_add() {
+  local name="" port="" path="" image=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --port) port="${2:-}"; shift 2 ;;
+      --path) path="${2:-}"; shift 2 ;;
+      --image) image="${2:-}"; shift 2 ;;
+      -*) echo "Unknown option for portal-add: $1" >&2; exit 1 ;;
+      *) name="${1}"; shift ;;
+    esac
+  done
+  [[ -n "$name" ]] || { echo "Usage: manage.sh portal-add <name> --port <loopback-port> [--path /<public-path>] [--image <image>]" >&2; exit 1; }
+  [[ "$port" =~ ^[0-9]+$ ]] || { echo "Error: --port <number> is required (loopback port)." >&2; exit 1; }
+  path="${path:-/${name}}"
+  image="${image:-CHANGE-ME-image}"
+
+  local tpl="$ROOT_DIR/infra/templates/portal"
+  local pdir="$ROOT_DIR/portals/$name"
+  [[ -d "$tpl" ]] || { echo "Error: template $tpl missing." >&2; exit 1; }
+  [[ -e "$pdir" && -e "$PORTALS_D_DIR/${name}.conf" ]] && { echo "Error: portal '$name' already exists (snippet + scaffold)."; exit 1; }
+
+  mkdir -p "$pdir"
+  if [[ ! -f "$pdir/docker-compose.yml" ]]; then
+    for f in docker-compose.yml docker-compose.podman.yml .env.example; do
+      sed -e "s/__PORTAL_NAME__/$name/g" -e "s/__PORTAL_PORT__/$port/g" -e "s/__PORTAL_IMAGE__/$image/g" \
+          "$tpl/$f" > "$pdir/$f"
+    done
+    mkdir -p "$pdir/docker/nginx"
+    sed -e "s/__PORTAL_NAME__/$name/g" -e "s/__PORTAL_PATH__/${path#/}/g" \
+        "$tpl/docker/nginx/host-nginx-snippet.conf" > "$pdir/docker/nginx/host-nginx-snippet.conf"
+    sed -e "s/__PORTAL_NAME__/$name/g"         "$tpl/docker/nginx/maintenance.html" > "$pdir/docker/nginx/maintenance.html"
+    echo "Scaffold created in $pdir"
+    echo "Next: replace the TODO service definition with the real portal image/config, then:"
+  else
+    echo "Portals/$name already exists; registering it only."
+  fi
+
+  if ! grep -q "^${name}=" "$PORTALS_ENV" 2>/dev/null; then
+    echo "${name}=${port}:${path}" >> "$PORTALS_ENV"
+    echo "Registered in $PORTALS_ENV: ${name}=${port}:${path}"
+  fi
+
+  if ! grep -q "name: $name" "$ROOT_DIR/infra/gatus-config.yaml" 2>/dev/null; then
+    cat >> "$ROOT_DIR/infra/gatus-config.yaml" <<GATUS_EOF
+
+  - name: $name
+    group: $name
+    url: "http://127.0.0.1:$port$path/api/health.php"
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+GATUS_EOF
+    echo "Gatus endpoint added (adjust the health URL to the real one)."
+  fi
+
+  echo "Finally: pixi run infra-sync-portals --prune && pixi run infra-status"
+}
+
+# ---------------------------------------------------------------------------
+# backup: export the state that matters (Postgres, Gatus, configs)
+# ---------------------------------------------------------------------------
+
+infra_backup() {
+  require_env
+  detect_runtime
+  detect_compose
+  resolve_host_ids
+  local out="$ROOT_DIR/data/backups/$(date -u +%Y%m%d-%H%M%S)"
+  mkdir -p "$out"
+  echo "Backing up to $out"
+
+  # Rybbit Postgres (user/site metadata): consistent live dump.
+  if "$CONTAINER_CLI" ps --format '{{.Names}}' | grep -qx 'rybbit-postgres'; then
+    build_compose_args "$ENV_FILE"
+    "${COMPOSE_CMD[@]}" exec -T rybbit-postgres pg_dump -U rybbit rybbit > "$out/rybbit-postgres.sql"
+    echo "  rybbit-postgres.sql: $(du -h "$out/rybbit-postgres.sql" | cut -f1)"
+  else
+    echo "  WARNING: rybbit-postgres not running; skipping Postgres dump" >&2
+  fi
+
+  # Gatus status history: SQLite file copy (status page data only).
+  if [[ -f "$ROOT_DIR/data/gatus/gatus.db" ]]; then
+    cp "$ROOT_DIR/data/gatus/gatus.db" "$out/gatus.db"
+    echo "  gatus.db copied"
+  fi
+
+  # ClickHouse analytics events are reproducible page-view logs and can be
+  # huge; they are intentionally NOT backed up. Delete old backups by hand.
+  # (If that ever changes, add a clickhouse BACKUP step here.)
+
+  # Configuration + bucket manifests: small, and needed to rebuild anywhere.
+  local tar_err=0
+  tar -czf "$out/config.tgz" \
+        -C "$ROOT_DIR" infra/.env infra/gatus-config.yaml infra/portals.env \
+        infra/nginx/portals.d infra/nginx/maintenance \
+        buckets/*/SHA256SUMS 2>/dev/null || tar_err=1
+  [[ "$tar_err" -eq 0 ]] && echo "  config.tgz written" || echo "  config.tgz partial (some paths absent)"
+  chmod 600 "$out/config.tgz" "$out/rybbit-postgres.sql" 2>/dev/null || true
+  echo "Done. Copy $out off this host (it contains secrets)."
+}
+
 # Parse command and optional --dev / --prod flag
 cmd="${1:-help}"
 shift || true
@@ -679,6 +929,16 @@ case "$cmd" in
     detect_runtime
     bucket_mirror "${remaining_args[@]}"
     ;;
+  portal-add)
+    portal_add "${remaining_args[@]}"
+    ;;
+  backup)
+    infra_backup
+    ;;
+  doctor)
+    require_env
+    infra_doctor
+    ;;
   validate)
     detect_runtime
     detect_compose
@@ -689,6 +949,18 @@ case "$cmd" in
       "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" config --quiet
       echo "Compose config (${mode}): OK"
     done
+    # Rootless-Podman overlay combo (prod): catches a missing
+    # userns_mode: keep-id on a new service before production does.
+    if [[ "$RUNTIME" == "podman" ]]; then
+      INFRA_ENV_MODE="prod"
+      build_compose_args "$ENV_EXAMPLE"
+      "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" config --quiet
+      echo "Compose config (prod + podman overlay): OK"
+    fi
+    check_port_registry
+    check_no_public_binds
+    check_no_placeholder_secrets
+    check_data_ownership
     ;;
   *)
     cat >&2 <<EOF
@@ -704,6 +976,9 @@ Commands:
   bucket-publish [name] [--from dir]  Sync (optional), regenerate SHA256SUMS, and lock buckets/<name> read-only
   bucket-mirror [name] [s3-bucket]    Mirror buckets/<name> to RustFS S3 and set public read-only policy
   validate                      Validate dev & prod Compose configurations
+  doctor                        Preflight: runtime, free ports, DNS, sysctls, SELinux
+  portal-add <name> --port N    Scaffold a new dual-runtime portal (Docker + rootless Podman)
+  backup                        Export Postgres, Gatus DB and configs to data/backups/
 EOF
     exit 1
     ;;
