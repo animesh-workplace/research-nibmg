@@ -176,9 +176,49 @@ To also remove stale portal `.conf` files from `infra/nginx/portals.d/` (preserv
 pixi run infra-sync-portals --prune
 ```
 
-## 4. Adding a New Portal (4-Step Checklist)
+## 4. Adding a New Portal
 
-1. **Reserve a loopback port**: Pick the next unused `127.0.0.1:<port>` and record it in the Port Registry table above.
-2. **Clone & configure the portal**: Clone the portal's Git repo into `portals/<portal-name>/` and bind its published port(s) strictly to `127.0.0.1:<port>`.
-3. **Add an Nginx snippet**: Create `nginx/portals.d/<portal-name>.conf` (and optionally a maintenance HTML page in `nginx/maintenance/`), copy it to `/etc/nginx/portals.d/`, and run `sudo nginx -t && sudo systemctl reload nginx`.
-4. **Add a Gatus health check**: Add an endpoint entry in `infra/gatus-config.yaml` and restart Gatus (`docker compose -f infra/docker-compose.yml restart gatus`).
+The fast path:
+
+```bash
+pixi run portal-add <name> --port <loopback-port> [--path /<public-path>] [--image <image>]
+```
+
+This creates `portals/<name>/` from `infra/templates/portal/` (compose file with a
+UID-pinned, read-only service + a one-shot init container; a rootless-Podman overlay;
+a host-Nginx snippet; a maintenance page), registers the port in `infra/portals.env`,
+and adds a Gatus endpoint. Replace the TODO service definition with the real one, then:
+
+```bash
+pixi run infra-sync-portals --prune && pixi run infra-validate && pixi run infra-status
+```
+
+If the portal repo already exists, clone it into `portals/<name>/`, set `HTTP_PORT` in
+its `.env`, and give it a `docker/nginx/host-nginx-snippet.conf` — `infra-sync-portals`
+renders and installs the snippet for you.
+
+### The dual-runtime contract (Docker for dev, rootless Podman for prod)
+
+Every portal must satisfy both runtimes with one set of compose files. The failure mode
+this prevents: something works on Docker, then fails on the production Podman host with
+`Permission denied`.
+
+1. **Bind only to `127.0.0.1`.** Never publish on `0.0.0.0`; only `nibmg-nginx` is public.
+2. **One UID.** Run with `user: "${PORTAL_UID:-1000}:${PORTAL_GID:-1000}"` from the
+   portal `.env`, matching the deploy user. `infra/manage.sh` defaults `NGINX_UID`/
+   `NGINX_GID` to `HOST_UID`/`HOST_GID` and hard-fails on rootless Podman if they
+   diverge — under `userns_mode: keep-id` the container runs *as* the deploy user, so a
+   mismatch makes the init container's `chown` fail in prod while working in dev.
+3. **Init container for data dirs.** A one-shot `*-init` service (`user: "0:0"`) creates
+   and chowns `./data` subdirectories. Never pre-create them as root on the host.
+4. **Podman overlay.** Every UID-pinned service gets `userns_mode: keep-id` in the
+   portal's `docker-compose.podman.yml` (`manage.sh` layers it automatically on Podman).
+5. **Read-only rootfs.** `read_only: true`, `cap_drop: ALL` (plus only the caps really
+   needed), `tmpfs` for scratch paths, `mem_limit`/`pids_limit` set.
+6. **Executable bits.** Never invoke a bind-mounted script as `./script.sh` — the exec
+   bit is lost by zips, Windows checkouts and some restores; call `bash script.sh`
+   (manage.sh and all pixi tasks do this). In Dockerfiles use `COPY --chmod=755`
+   instead of a separate `RUN chmod` (identical on both runtimes). Contributors on
+   Windows/macOS: `git update-index --chmod=+x scripts/foo.sh` before committing.
+7. **SELinux.** On an enforcing prod host, bind mounts need `container_file_t` labels —
+   `manage.sh` preflights this and prints the exact `chcon` remedy.
