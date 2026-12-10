@@ -867,6 +867,85 @@ infra_backup() {
   echo "Done. Copy $out off this host (it contains secrets)."
 }
 
+
+# ---------------------------------------------------------------------------
+# portal: start/stop/manage one portal (each portals/<name>/ is its own
+# compose project; this wraps it with the right env-file and runtime overlay)
+# ---------------------------------------------------------------------------
+
+portal_manage() {
+  local action="${1:-}"
+  [[ -n "$action" ]] || { echo "Usage: manage.sh portal <ls|up|down|restart|logs|ps|pull|exec> [name] [extra args]" >&2; exit 1; }
+  shift
+
+  # List all portals and their compose state; needs no container runtime.
+  if [[ "$action" == "ls" ]]; then
+    local d n
+    printf "%-22s %-12s %s\n" "PORTAL" "STATE" "DIR"
+    for d in "$ROOT_DIR"/portals/*/; do
+      [[ -f "${d}docker-compose.yml" ]] || continue
+      n="$(basename "$d")"
+      local state="no compose binary"
+      if command -v "$CONTAINER_CLI" >/dev/null 2>&1; then
+        state="$("$CONTAINER_CLI" compose -f "${d}docker-compose.yml" ps --format '{{.State}}' 2>/dev/null | sort -u | tr '\n' ',' )"
+        state="${state:-stopped}"
+      fi
+      printf "%-22s %-12s %s\n" "$n" "${state%,}" "$d"
+    done
+    return 0
+  fi
+
+  local name="${1:-}"
+  [[ -n "$name" ]] || { echo "Usage: manage.sh portal $action <name> [extra args] (see: manage.sh portal ls)" >&2; exit 1; }
+  shift
+  local pdir="$ROOT_DIR/portals/$name"
+  [[ -f "$pdir/docker-compose.yml" ]] || {
+    echo "Error: no portal '$name' (missing $pdir/docker-compose.yml)." >&2
+    echo "Known portals:" >&2; ls -d "$ROOT_DIR"/portals/*/ 2>/dev/null | xargs -r -n1 basename >&2
+    exit 1
+  }
+
+  # Warn (not fail) if the portal publishes ports on public interfaces.
+  if grep -qE '^[[:space:]]*-[[:space:]]*"[0-9]+:[0-9]+"' "$pdir/docker-compose.yml" \
+     && ! grep -E '^[[:space:]]*-[[:space:]]*"?[0-9]+:[0-9]+"' "$pdir/docker-compose.yml" | grep -q '127\.0\.0\.1'; then
+    echo "Warning: $name publishes port(s) without a 127.0.0.1 pin - reachable by bots directly." >&2
+  fi
+
+  detect_runtime
+  detect_compose
+  resolve_host_ids
+
+  local args=(-f "$pdir/docker-compose.yml")
+  [[ -f "$pdir/.env" ]] && args+=(--env-file "$pdir/.env")
+  # Rootless Podman overlay, same rule as the shared stack.
+  if [[ "$IS_ROOTLESS_PODMAN" == true && -f "$pdir/docker-compose.podman.yml" ]]; then
+    args+=(-f "$pdir/docker-compose.podman.yml")
+  fi
+
+  case "$action" in
+    up)
+      local extra=()
+      local a
+      for a in "$@"; do
+        [[ "$a" == "--build" ]] || extra+=("$a")
+      done
+      if [[ " $* " == *" --build "* && -f "$pdir/Dockerfile" ]]; then
+        "${COMPOSE_CMD[@]}" "${args[@]}" up -d --build
+      else
+        "${COMPOSE_CMD[@]}" "${args[@]}" up -d "${extra[@]}"
+      fi
+      ;;
+    down)      "${COMPOSE_CMD[@]}" "${args[@]}" down "$@" ;;
+    restart)   "${COMPOSE_CMD[@]}" "${args[@]}" restart "$@" ;;
+    ps)        "${COMPOSE_CMD[@]}" "${args[@]}" ps "$@" ;;
+    pull)      "${COMPOSE_CMD[@]}" "${args[@]}" pull "$@" ;;
+    logs)      "${COMPOSE_CMD[@]}" "${args[@]}" logs -f --tail=100 "$@" ;;
+    exec)      [[ -n "${1:-}" ]] || { echo "Usage: manage.sh portal exec <name> <service> [cmd...]" >&2; exit 1; }
+               "${COMPOSE_CMD[@]}" "${args[@]}" exec "$@" ;;
+    *) echo "Unknown portal action: $action" >&2; exit 1 ;;
+  esac
+}
+
 # Parse command and optional --dev / --prod flag
 cmd="${1:-help}"
 shift || true
@@ -978,6 +1057,9 @@ case "$cmd" in
   portal-add)
     portal_add "${remaining_args[@]}"
     ;;
+  portal)
+    portal_manage "${remaining_args[@]}"
+    ;;
   backup)
     infra_backup
     ;;
@@ -1024,6 +1106,10 @@ Commands:
   validate                      Validate dev & prod Compose configurations
   doctor                        Preflight: runtime, free ports, DNS, sysctls, SELinux
   portal-add <name> --port N    Scaffold a new dual-runtime portal (Docker + rootless Podman)
+  portal ls                     List all portals and their container state
+  portal up|down|restart|logs|ps|pull|exec <name> [args]
+                                Manage one portal's compose stack from here
+                                (applies its .env and podman overlay automatically)
   backup                        Export Postgres, Gatus DB and configs to data/backups/
 EOF
     exit 1

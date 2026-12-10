@@ -222,3 +222,23 @@ this prevents: something works on Docker, then fails on the production Podman ho
    Windows/macOS: `git update-index --chmod=+x scripts/foo.sh` before committing.
 7. **SELinux.** On an enforcing prod host, bind mounts need `container_file_t` labels —
    `manage.sh` preflights this and prints the exact `chcon` remedy.
+
+### Managing a portal day to day
+
+All portal lifecycle commands run from this repo, against the portal's own
+compose project (its `.env` and rootless-Podman overlay are applied
+automatically):
+
+```bash
+pixi run portal-ls                       # list portals + container state
+pixi run portal-up dbgenvoc              # start (add --build to rebuild a Dockerfile image)
+pixi run portal-logs dbgenvoc            # follow logs
+pixi run portal-restart dbgenvoc
+pixi run portal-down dbgenvoc
+pixi run portal-ps dbgenvoc              # container state
+pixi run portal-pull dbgenvoc            # pull newer images
+pixi run portal-exec dbgenvoc app sh     # shell into a service
+```
+
+Shared infrastructure (outer Nginx, Rybbit, Gatus, RustFS) keeps using the
+`infra-*` tasks from Section 3.
