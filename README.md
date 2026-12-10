@@ -90,6 +90,32 @@ All persistent databases, GeoIP files, and host Nginx logs/cache are stored loca
 - **Rootless isolation:** Containers run under a regular unprivileged host user (e.g., `nibmg`) using Linux user namespaces, shrinking the blast radius of any container breakout.
 - **Drop-in Docker compatibility:** Pairing `podman` + `podman-docker` + `docker-compose-v2` (over the user `podman.socket`) gives full Compose v2 support (`depends_on: condition: service_healthy`, `build:`, `healthcheck`, `pids_limit`) while avoiding legacy Python `docker-compose` v1 and older `podman-compose 1.0.x` bugs.
 
+### Runtime detection: Docker and Podman both work, everywhere
+
+Every `manage.sh` command (`infra-*`, `portal-*`, `validate`, `doctor`, `backup`)
+auto-detects the runtime and works identically on either. Detection order:
+
+1. `CONTAINER_RUNTIME=docker|podman` in `infra/.env` — **set this to force one**.
+2. `DOCKER_HOST` pointing at a podman socket.
+3. A `docker` CLI that is actually the **podman-docker alias shim**
+   (`apt install podman-docker` provides it) — detected via `docker --version`.
+4. A `docker` CLI with no `/var/run/docker.sock` daemon while `podman` exists.
+5. A Docker daemon that is really `podman system service`.
+6. Otherwise: real Docker, or podman alone.
+
+`pixi run infra-doctor` prints the chosen runtime and the reason it was chosen.
+`pixi run infra-validate` renders the **prod + podman overlay** compose combo
+unconditionally — on a Docker-only dev machine too — so a compose file that
+would break on the production Podman host fails validation locally.
+
+Practical pairing per environment:
+
+| Environment | Runtime install | Notes |
+|---|---|---|
+| Dev laptop/server | Docker Engine + `docker-compose-v2` | everything works as-is |
+| Dev without Docker | `podman` + `podman-docker` + `docker-compose-v2` | enable `podman.socket` |
+| Prod | rootless Podman (see below) | same commands, same compose files |
+
 #### One-Time Rootless Podman Host Setup (Ubuntu / Debian)
 
 ```bash

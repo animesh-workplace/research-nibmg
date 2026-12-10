@@ -20,6 +20,7 @@ PROTECTED_CONFS=("gatus.conf" "rybbit.conf" "insacog-datahub.conf")
 # Runtime globals populated by detect_runtime / detect_compose / resolve_env_mode
 RUNTIME=""
 CONTAINER_CLI=""
+RUNTIME_REASON=""
 IS_ROOTLESS_PODMAN=false
 COMPOSE_CMD=()
 COMPOSE_ARGS=()
@@ -83,6 +84,7 @@ detect_runtime() {
     fi
     RUNTIME="podman"
     CONTAINER_CLI="podman"
+    RUNTIME_REASON="forced via CONTAINER_RUNTIME in .env"
   elif [[ "$forced" == "docker" ]]; then
     if ! command -v docker >/dev/null 2>&1; then
       echo "Error: CONTAINER_RUNTIME=docker set, but 'docker' was not found in PATH." >&2
@@ -90,27 +92,34 @@ detect_runtime() {
     fi
     RUNTIME="docker"
     CONTAINER_CLI="docker"
+    RUNTIME_REASON="forced via CONTAINER_RUNTIME in .env"
   elif [[ "${DOCKER_HOST:-}" == *podman* ]] && command -v podman >/dev/null 2>&1; then
     RUNTIME="podman"
     CONTAINER_CLI="podman"
+    RUNTIME_REASON="DOCKER_HOST points at a podman socket"
   elif command -v docker >/dev/null 2>&1; then
     if docker --version 2>&1 | grep -qi "podman"; then
       RUNTIME="podman"
       CONTAINER_CLI="$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)"
+      RUNTIME_REASON="docker CLI is the podman-docker alias shim"
     elif command -v podman >/dev/null 2>&1 && [[ ! -S /var/run/docker.sock ]]; then
       # Docker CLI (e.g. installed alongside docker-compose-v2) with no Docker daemon -> use Podman
       RUNTIME="podman"
       CONTAINER_CLI="podman"
+      RUNTIME_REASON="docker CLI present but no /var/run/docker.sock daemon"
     elif docker info 2>&1 | grep -qi "podman"; then
       RUNTIME="podman"
       CONTAINER_CLI="$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)"
+      RUNTIME_REASON="docker daemon is actually podman (podman system service)"
     else
       RUNTIME="docker"
       CONTAINER_CLI="docker"
+      RUNTIME_REASON="real Docker daemon responds"
     fi
   elif command -v podman >/dev/null 2>&1; then
     RUNTIME="podman"
     CONTAINER_CLI="podman"
+    RUNTIME_REASON="only podman found in PATH"
   else
     echo "Error: neither 'docker' nor 'podman' was found in PATH." >&2
     exit 1
@@ -227,6 +236,10 @@ print_runtime_banner() {
     mode_label="podman (rootful)"
   fi
   echo "Environment: ${INFRA_ENV_MODE} | Runtime: ${mode_label} | Compose: ${COMPOSE_CMD[*]}"
+  [[ -n "$RUNTIME_REASON" ]] && echo "  (runtime chosen because: $RUNTIME_REASON)"
+  if [[ "$mode_label" == podman* && "$RUNTIME_REASON" == *shim* ]]; then
+    echo "  NOTE: with the podman-docker shim, plain 'docker ...' commands work everywhere too."
+  fi
 }
 
 resolve_host_ids() {
@@ -1079,12 +1092,12 @@ case "$cmd" in
     done
     # Rootless-Podman overlay combo (prod): catches a missing
     # userns_mode: keep-id on a new service before production does.
-    if [[ "$RUNTIME" == "podman" ]]; then
-      INFRA_ENV_MODE="prod"
-      build_compose_args "$ENV_EXAMPLE"
-      "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" config --quiet
-      echo "Compose config (prod + podman overlay): OK"
-    fi
+    # Rendered regardless of the detected runtime: this only checks
+    # config, and Docker Compose renders podman overlays just fine.
+    INFRA_ENV_MODE="prod"
+    build_compose_args "$ENV_EXAMPLE"
+    "${COMPOSE_CMD[@]}" "${COMPOSE_ARGS[@]}" -f "$COMPOSE_PODMAN" config --quiet
+    echo "Compose config (prod + podman overlay): OK"
     check_port_registry
     check_no_public_binds
     check_no_placeholder_secrets
