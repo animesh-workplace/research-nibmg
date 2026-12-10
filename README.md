@@ -264,6 +264,26 @@ pixi run portal-down dbgenvoc
 pixi run portal-ps dbgenvoc              # container state
 pixi run portal-pull dbgenvoc            # pull newer images
 pixi run portal-exec dbgenvoc app sh     # shell into a service
+
+### Instant code reload in development (no image rebuild)
+
+dbGENVOC's production image freezes the PHP opcache
+(`opcache.validate_timestamps=0`) and bakes the code in — correct for prod,
+but it makes every code edit look like it needs a full rebuild. It doesn't:
+the base compose file already bind-mounts `./app` read-only into the
+container. The only blocker was the frozen opcache, so the dev overlay
+re-enables per-request revalidation:
+
+```bash
+pixi run portal-up dbgenvoc_v1 --dev     # layers docker-compose.dev.yml
+# edit portals/dbgenvoc_v1/app/**  ->  reload the browser, change is live
+```
+
+The overlay mounts `docker/php-dev.ini` as a last-wins conf.d override
+(`validate_timestamps=1`, `revalidate_freq=0`, `display_errors=On`).
+Never use `--dev` in production: it displays errors to visitors. Rebuild the
+image only for Dockerfile, extension, or dependency changes
+(`pixi run portal-up dbgenvoc_v1 --build`).
 ```
 
 Shared infrastructure (outer Nginx, Rybbit, Gatus, RustFS) keeps using the

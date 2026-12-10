@@ -930,7 +930,23 @@ portal_manage() {
   detect_compose
   resolve_host_ids
 
-  local args=(-f "$pdir/docker-compose.yml")
+  local args=()
+  args+=(-f "$pdir/docker-compose.yml")
+  # --dev: layer the portal's dev overlay (e.g. dbGENVOC's instant-reload
+  # opcache override) instead of rebuilding the image on every code change.
+  local use_dev=false
+  local scan
+  for scan in "$@"; do
+    [[ "$scan" == "--dev" ]] && use_dev=true
+  done
+  if [[ "$use_dev" == true && "$action" != "down" && -f "$pdir/docker-compose.dev.yml" ]]; then
+    args+=(-f "$pdir/docker-compose.dev.yml")
+  fi
+  # --dev/--build are manage.sh flags, not compose flags: never pass through.
+  local pass_args=() parg
+  for parg in "$@"; do
+    [[ "$parg" == "--dev" || "$parg" == "--build" ]] || pass_args+=("$parg")
+  done
   [[ -f "$pdir/.env" ]] && args+=(--env-file "$pdir/.env")
   # Rootless Podman overlay, same rule as the shared stack.
   if [[ "$IS_ROOTLESS_PODMAN" == true && -f "$pdir/docker-compose.podman.yml" ]]; then
@@ -939,22 +955,17 @@ portal_manage() {
 
   case "$action" in
     up)
-      local extra=()
-      local a
-      for a in "$@"; do
-        [[ "$a" == "--build" ]] || extra+=("$a")
-      done
       if [[ " $* " == *" --build "* && -f "$pdir/Dockerfile" ]]; then
-        "${COMPOSE_CMD[@]}" "${args[@]}" up -d --build
+        "${COMPOSE_CMD[@]}" "${args[@]}" up -d --build "${pass_args[@]}"
       else
-        "${COMPOSE_CMD[@]}" "${args[@]}" up -d "${extra[@]}"
+        "${COMPOSE_CMD[@]}" "${args[@]}" up -d "${pass_args[@]}"
       fi
       ;;
-    down)      "${COMPOSE_CMD[@]}" "${args[@]}" down "$@" ;;
-    restart)   "${COMPOSE_CMD[@]}" "${args[@]}" restart "$@" ;;
-    ps)        "${COMPOSE_CMD[@]}" "${args[@]}" ps "$@" ;;
-    pull)      "${COMPOSE_CMD[@]}" "${args[@]}" pull "$@" ;;
-    logs)      "${COMPOSE_CMD[@]}" "${args[@]}" logs -f --tail=100 "$@" ;;
+    down)      "${COMPOSE_CMD[@]}" "${args[@]}" down "${pass_args[@]}" ;;
+    restart)   "${COMPOSE_CMD[@]}" "${args[@]}" restart "${pass_args[@]}" ;;
+    ps)        "${COMPOSE_CMD[@]}" "${args[@]}" ps "${pass_args[@]}" ;;
+    pull)      "${COMPOSE_CMD[@]}" "${args[@]}" pull "${pass_args[@]}" ;;
+    logs)      "${COMPOSE_CMD[@]}" "${args[@]}" logs -f --tail=100 "${pass_args[@]}" ;;
     exec)      [[ -n "${1:-}" ]] || { echo "Usage: manage.sh portal exec <name> <service> [cmd...]" >&2; exit 1; }
                "${COMPOSE_CMD[@]}" "${args[@]}" exec "$@" ;;
     *) echo "Unknown portal action: $action" >&2; exit 1 ;;
