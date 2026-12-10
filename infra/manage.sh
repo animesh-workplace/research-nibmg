@@ -959,6 +959,76 @@ portal_manage() {
   esac
 }
 
+# ---------------------------------------------------------------------------
+# bucket-add: onboard a new static bucket in one command (config + dir +
+# Gatus check), then publish content into it with bucket-publish.
+# ---------------------------------------------------------------------------
+bucket_add() {
+  local bucket_name="" source_dir="" add_gatus=true
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --from)    source_dir="${2:-}"; shift 2 ;;
+      --no-gatus) add_gatus=false; shift ;;
+      -*) echo "Unknown option for bucket-add: $1 (usage: bucket-add <name> [--from dir] [--no-gatus])" >&2; exit 1 ;;
+      *) bucket_name="$1"; shift ;;
+    esac
+  done
+  [[ -n "$bucket_name" ]] || { echo "Usage: manage.sh bucket-add <name> [--from dir] [--no-gatus]" >&2; exit 1; }
+  [[ "$bucket_name" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "Error: bucket name may only contain letters, digits, '-' and '_'." >&2; exit 1; }
+
+  local template="$ROOT_DIR/infra/nginx/buckets.d/_bucket.conf.template"
+  local conf_out="$ROOT_DIR/infra/nginx/buckets.d/${bucket_name}-s3.conf"
+  [[ -f "$conf_out" ]] && { echo "Error: bucket '$bucket_name' already has a snippet ($conf_out)." >&2; exit 1; }
+  [[ -f "$template" ]] || { echo "Error: template not found: $template" >&2; exit 1; }
+
+  # 1. Render the read-only static-bucket snippet from the template.
+  sed "s/__BUCKET_NAME__/$bucket_name/g" "$template" > "$conf_out"
+  chmod 644 "$conf_out"
+  echo "Rendered snippet: infra/nginx/buckets.d/${bucket_name}-s3.conf (route: /${bucket_name}-s3/)"
+
+  # 2. Create the bucket directory and publish (empty is fine; content comes later).
+  bucket_publish "$bucket_name" ${source_dir:+--from "$source_dir"}
+
+  # 3. Gatus endpoint on /<name>-s3/SHA256SUMS (idempotent).
+  if [[ "$add_gatus" == true ]]; then
+    if grep -q "${bucket_name}-s3/SHA256SUMS" "$ROOT_DIR/infra/gatus-config.yaml" 2>/dev/null; then
+      echo "Gatus endpoint already present for $bucket_name."
+    else
+      cat >> "$ROOT_DIR/infra/gatus-config.yaml" <<GATUSEOF
+
+  - name: $bucket_name (Resources Bucket)
+    group: $bucket_name
+    url: "http://host.docker.internal/${bucket_name}-s3/SHA256SUMS"
+    interval: 60s
+    headers:
+      User-Agent: "Gatus/1.0"
+    client:
+      timeout: 10s
+      insecure: true
+    conditions:
+      - "[STATUS] == 200"
+GATUSEOF
+      echo "Added Gatus endpoint for /${bucket_name}-s3/ (restart Gatus to pick it up: pixi run infra-restart)."
+    fi
+  fi
+
+  # 4. Validate + activate if the shared stack is up; otherwise tell the user.
+  local runtime_available=false
+  if command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1; then
+    detect_runtime
+    runtime_available=true
+  fi
+  if [[ "$runtime_available" == true ]] \
+     && "$CONTAINER_CLI" ps --format '{{.Names}}' 2>/dev/null | grep -qx "$OUTER_NGINX_CONTAINER"; then
+    "$CONTAINER_CLI" exec "$OUTER_NGINX_CONTAINER" nginx -t
+    "$CONTAINER_CLI" exec "$OUTER_NGINX_CONTAINER" nginx -s reload
+    echo "Bucket live at /${bucket_name}-s3/ (outer Nginx reloaded)."
+  else
+    echo "Outer Nginx not running (or no container runtime here): bucket config is staged and will load on next 'pixi run infra-up-<mode>' or 'pixi run infra-sync-portals'."
+  fi
+  echo "Next: put content in buckets/$bucket_name/ then 'pixi run bucket-publish $bucket_name'."
+}
+
 # Parse command and optional --dev / --prod flag
 cmd="${1:-help}"
 shift || true
@@ -1059,6 +1129,9 @@ case "$cmd" in
     detect_runtime
     cert_setup
     ;;
+  bucket-add)
+    bucket_add "${remaining_args[@]}"
+    ;;
   bucket-publish)
     bucket_publish "${remaining_args[@]}"
     ;;
@@ -1114,6 +1187,9 @@ Commands:
   sync-owner [--dev|--prod]     Re-sync data/ directory ownership and restart stack
   sync-portals [--prune]        Sync portal Nginx snippets & reload outer Nginx
   cert-setup                    Install Certbot deploy hook & sync TLS certs to data/certs/
+  bucket-add <name> [--from dir] [--no-gatus]
+                                Onboard a new bucket: render snippet from template,
+                                create+publish dir, add Gatus check, activate
   bucket-publish [name] [--from dir]  Sync (optional), regenerate SHA256SUMS, and lock buckets/<name> read-only
   bucket-mirror [name] [s3-bucket]    Mirror buckets/<name> to RustFS S3 and set public read-only policy
   validate                      Validate dev & prod Compose configurations
