@@ -15,7 +15,7 @@ BUCKETS_DIR="$ROOT_DIR/buckets"
 MAINTENANCE_DIR="$ROOT_DIR/infra/nginx/maintenance"
 
 # Static shared-infra snippets preserved even when --prune is passed
-PROTECTED_CONFS=("gatus.conf" "rybbit.conf" "insacog-datahub.conf")
+PROTECTED_CONFS=("gatus.conf" "rybbit.conf" "insacog-datahub.conf" "rustfs.conf")
 
 # Runtime globals populated by detect_runtime / detect_compose / resolve_env_mode
 RUNTIME=""
@@ -726,7 +726,7 @@ infra_doctor() {
 
   echo "== Free ports (services bind these on 127.0.0.1) =="
   local port listening
-  for port in 80 443 8090 3010 8010 9000 9001; do
+  for port in 80 443 3000 3001 3002 9000 9001; do
     if command -v ss >/dev/null 2>&1; then
       listening="$(ss -ltn "sport = :$port" 2>/dev/null | tail -n +2 || true)"
     else
@@ -1218,15 +1218,10 @@ case "$cmd" in
     else
       curl -s -o /dev/null -w "Outer Nginx /analytics:  HTTP %{http_code}\n" http://127.0.0.1/analytics || true
     fi
-    curl -s -o /dev/null -w "Gatus (8090):            HTTP %{http_code}\n" http://127.0.0.1:8090/ || true
-    curl -s -o /dev/null -w "Rybbit Backend (8010):   HTTP %{http_code}\n" http://127.0.0.1:8010/api/health || true
-    curl -s -o /dev/null -w "Rybbit Client (3010):    HTTP %{http_code}\n" http://127.0.0.1:3010/analytics || true
+    curl -s -o /dev/null -w "Gatus (3002):            HTTP %{http_code}\n" http://127.0.0.1:3002/ || true
+    curl -s -o /dev/null -w "Rybbit Backend (3001):   HTTP %{http_code}\n" http://127.0.0.1:3001/api/health || true
+    curl -s -o /dev/null -w "Rybbit Client (3000):    HTTP %{http_code}\n" http://127.0.0.1:3000/analytics || true
     curl -s -o /dev/null -w "RustFS S3 API (9000):    HTTP %{http_code}\n" http://127.0.0.1:9000/health || true
-    if [[ "$INFRA_ENV_MODE" == "prod" ]]; then
-      curl -s -o /dev/null --resolve "${DOMAIN}:443:127.0.0.1" -w "OraRaksha S3 (HTTPS):    HTTP %{http_code}\n" "https://${DOMAIN}/oraraksha-s3/SHA256SUMS" || true
-    else
-      curl -s -o /dev/null -w "OraRaksha S3 (HTTP):     HTTP %{http_code}\n" http://127.0.0.1/oraraksha-s3/SHA256SUMS || true
-    fi
     ;;
   sync-owner)
     require_env

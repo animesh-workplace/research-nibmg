@@ -1,131 +1,82 @@
-# NIBMG Research Portals — Server Operations
+# NIBMG Research Portals
 
-Host-level reverse proxy, shared monitoring, analytics, GeoIP, and maintenance configuration for hosting multiple independent NIBMG research portals behind a single Nginx instance.
+This repository manages host-level operations for NIBMG research portals. It runs the outer Nginx reverse proxy (`nibmg-nginx`), Gatus status monitoring, Rybbit analytics, MaxMind GeoIP updates, RustFS S3 mirroring, and static resource buckets.
 
 Each portal lives in its own Git repository under `portals/` (gitignored here) and manages its own `docker-compose.yml`.
 
-## Port Registry
+## Port registry
 
-All services **must bind to `127.0.0.1` only** (never `0.0.0.0`). Only the host Nginx reverse proxy listens on public interfaces (ports 80/443).
+Every backend service must bind to `127.0.0.1` only. Never bind a container port to `0.0.0.0`. Only the outer `nibmg-nginx` container (`network_mode: host`) listens on ports 80 and 443.
 
-All services **must bind to `127.0.0.1` only** (never `0.0.0.0`). Only the outer Nginx
-container (`nibmg-nginx`, `network_mode: host`) listens on public interfaces (ports 80/443).
+`infra/portals.env` is the single source of truth for ports and public paths. `pixi run infra-validate` fails if any Nginx snippet in `infra/nginx/portals.d/` drifts from it. To change a port, update `infra/portals.env` and the portal's own `.env`, then run `pixi run infra-sync-portals`.
 
-This table is generated from **`infra/portals.env`** — the single source of truth.
-`pixi run infra-validate` fails if any Nginx snippet drifts from it. To change a port,
-edit `infra/portals.env` and the portal's own `.env`, then `pixi run infra-sync-portals`.
+Port ranges follow three series:
 
-| Service / Portal | Public Path | Local Bind Address | Component |
+- `3000` series: shared infrastructure tools (such as Rybbit and Gatus)
+- `8000` series: research portals
+- `9000` series: bucket and S3 services (such as RustFS)
+
+See `infra/portals.env` for the canonical registry file.
+
+### Portal and bucket names
+
+Use distinct names so portals and RustFS buckets never collide on the root domain:
+
+- **Portals:** Use lowercase names without a `-bucket` suffix (for example `/dbgenvoc`, `/fibroscape`, `/insacog`). Never use reserved infrastructure paths (`analytics`, `status`, `rustfs`, `iceberg`, `privacy`).
+- **Buckets:** Always end RustFS bucket names with `-bucket` (for example `oraraksha-bucket`, `dbgenvoc-bucket`). Unmatched root paths route to RustFS, so the `-bucket` suffix prevents collisions with portal routes.
+
+### Publicly available services
+
+`nibmg-nginx` listens on ports 80 and 443 and proxies these routes to loopback ports:
+
+| Category | Service or portal | Public path | Loopback upstream | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Infra (`3000`) | `rybbit-client` | `/analytics` | `127.0.0.1:3000` (container `3002`) | Analytics UI |
+| Infra (`3000`) | `rybbit-api` | `/analytics/api` | `127.0.0.1:3001` (container `3001`) | Analytics API |
+| Infra (`3000`) | `gatus` | `/status` | `127.0.0.1:3002` (container `8080`) | Status dashboard |
+| Portal (`8000`) | `dbgenvoc` | `/dbgenvoc` | `127.0.0.1:8000` | Web and API |
+| Portal (`8000`) | `fibroscape` | `/fibroscape` | `127.0.0.1:8001` | Web and API |
+| Portal (`8000`) | `insacog-datahub` | `/insacog` | `127.0.0.1:8002` | Web and API |
+| Portal (`8000`) | `oraraksha` | `/oraraksha/` | `127.0.0.1:8003` | Web |
+| Portal (`8000`) | `oraraksha-api` | `/oraraksha/api/` | `127.0.0.1:8004` | API |
+| Portal (`8000`) | `nc-spark` | `/nc-spark/` | `127.0.0.1:8005` | Web and API |
+| Bucket (`9000`) | `rustfs-s3` | `/<bucket>/` | `127.0.0.1:9000` | S3 API (root fallback) |
+| Bucket (`9000`) | `rustfs-console` | `/rustfs/console/` | `127.0.0.1:9001` | RustFS Web Console |
+
+### Internal-only services
+
+These services have no public route:
+
+| Category | Service | Internal port | Scope |
 | :--- | :--- | :--- | :--- |
-| **dbGENVOC** | `/dbgenvoc` | `127.0.0.1:8000` | Web + API stack |
-| **INSACOG DataHub** | `/insacog` | `127.0.0.1:8003` | Web + API stack |
-| **Fibroscape** | `/fibroscape` | `127.0.0.1:8002` | Web + API stack |
-| **OraRaksha** | `/oraraksha` | `127.0.0.1:8089` | Web + API stack |
-| **OraRaksha** | `/oraraksha/api` | `127.0.0.1:8088` | API |
-| **Rybbit** | `/analytics` | `127.0.0.1:3010` | Analytics UI |
-| **Rybbit** | `/analytics/api` | `127.0.0.1:8010` | Analytics API |
-| **Gatus** | `/status` | `127.0.0.1:8090` | Status dashboard |
+| Infra | `rybbit-postgres` | `5432` | `nibmg-infra-network` only |
+| Infra | `rybbit-redis` | `6379` | `nibmg-infra-network` only |
+| Infra | `rybbit-clickhouse` | `8123` (HTTP), `9000` (native) | `nibmg-infra-network` only |
+| Infra | `geoipupdate` | none | Periodic updater, shared volume to `rybbit-backend` |
 
-## 1. Outer Nginx (container, not host)
+## Initial setup
 
-The outer Nginx runs as the `nibmg-nginx` container (`network_mode: host`) from the
-`infra/` compose stack — there is **no host Nginx to configure**. Portal snippets and
-maintenance pages are synced from `infra/nginx/` and reloaded automatically:
+### 1. Choose a container runtime
 
-```bash
-pixi run infra-sync-portals          # render + validate + reload portal snippets
-```
+`infra/manage.sh` detects Docker and Podman automatically and works on both. We recommend rootless Podman in production because it runs without a root daemon and isolates containers in user namespaces.
 
-TLS terminates in `nibmg-nginx` (see Section 3, Production): `infra/nginx/main.prod.conf`
-is mounted as its config, certificates are synced into `data/certs/` by
-`pixi run infra-cert-setup`.
+Runtime detection order:
 
-> The old host-Nginx install path (copying `nginx/*.conf` to `/etc/nginx/sites-available/`)
-> was removed: the top-level `nginx/` tree had drifted from `infra/nginx/` (different
-> dbGENVOC ports), which is exactly the kind of drift `pixi run infra-validate` now catches.
+1. `CONTAINER_RUNTIME=docker` or `CONTAINER_RUNTIME=podman` in `infra/.env`.
+2. `DOCKER_HOST` pointing to a Podman socket.
+3. A `docker` binary that is the `podman-docker` shim.
+4. A `docker` binary with no `/var/run/docker.sock` while `podman` exists.
+5. A Docker socket served by `podman system service`.
+6. Standard Docker Engine, or Podman alone.
 
-### Portal Port Alignment
-
-Every portal's loopback port lives in **`infra/portals.env`** (see the registry above).
-For dbGENVOC, set `HTTP_PORT=8000` in `portals/dbgenvoc_v1/.env` so its published port
-matches the `127.0.0.1:8000` upstream in `infra/nginx/portals.d/dbgenvoc.conf`.
-
-## 2. Planned Maintenance Toggle
-
-Host Nginx automatically serves `/var/www/maintenance/dbgenvoc.html` (HTTP 503 with `Retry-After: 300` and `Cache-Control: no-store`) if the `dbGENVOC` container stack returns `502`/`503`/`504`.
-
-To trigger planned maintenance manually **without reloading Nginx or stopping containers**:
-
-```bash
-# Enable maintenance mode
-sudo touch /var/www/maintenance/dbgenvoc.flag
-
-# Disable maintenance mode
-sudo rm -f /var/www/maintenance/dbgenvoc.flag
-```
-
-## 3. Starting Shared Infrastructure (`infra/`)
-
-The `infra/` stack runs Gatus (`/status`), Rybbit (`/analytics`, backed by internal Postgres, Redis, and ClickHouse), and MaxMind `geoipupdate` (refreshes `GeoLite2-City.mmdb` every 72h, mounted read-only into Rybbit).
-
-All persistent databases, GeoIP files, and host Nginx logs/cache are stored locally under `data/` (gitignored) so state survives container restarts and recreates:
-
-| Local Path | Used By | Contents |
-| :--- | :--- | :--- |
-| `data/gatus/` | Gatus | `gatus.db` (SQLite health history) |
-| `data/geoip/` | `geoipupdate` → `rybbit-backend` (`:ro`) | `GeoLite2-City.mmdb` |
-| `data/certs/` | Certbot deploy hook → `nibmg-nginx` (`:ro`) | `fullchain.pem`, `privkey.pem` (prod) |
-| `data/rybbit/postgres/` | Rybbit Postgres | User/site metadata |
-| `data/rybbit/redis/` | Rybbit Redis | AOF persistence |
-| `data/rybbit/clickhouse/` | Rybbit ClickHouse | Analytics event store |
-| `data/nginx/logs/` | Outer Nginx (`nibmg-nginx`) | `access.log`, `error.log` |
-| `data/nginx/cache/` | Outer Nginx (`nibmg-nginx`) | `portals_cache` proxy cache |
-
-`infra/manage.sh` auto-detects **Docker** and **Podman** (both rootless and rootful): on rootless Podman it automatically enables `podman.socket`, exports `DOCKER_HOST`, applies `infra/docker-compose.podman.yml` (`userns_mode: keep-id`), and checks unprivileged port / registry / TLS prerequisites before starting. All internal shared-infra services communicate over the dedicated `nibmg-infra-network` bridge network.
-
-### Preferred Container Runtime: Rootless Podman (Recommended for Production)
-
-**Rootless Podman** is preferred over Docker Engine for production NIBMG servers because:
-- **No root daemon:** Podman is daemonless, eliminating a persistent root-privileged background service.
-- **Rootless isolation:** Containers run under a regular unprivileged host user (e.g., `nibmg`) using Linux user namespaces, shrinking the blast radius of any container breakout.
-- **Drop-in Docker compatibility:** Pairing `podman` + `podman-docker` + `docker-compose-v2` (over the user `podman.socket`) gives full Compose v2 support (`depends_on: condition: service_healthy`, `build:`, `healthcheck`, `pids_limit`) while avoiding legacy Python `docker-compose` v1 and older `podman-compose 1.0.x` bugs.
-
-### Runtime detection: Docker and Podman both work, everywhere
-
-Every `manage.sh` command (`infra-*`, `portal-*`, `validate`, `doctor`, `backup`)
-auto-detects the runtime and works identically on either. Detection order:
-
-1. `CONTAINER_RUNTIME=docker|podman` in `infra/.env` — **set this to force one**.
-2. `DOCKER_HOST` pointing at a podman socket.
-3. A `docker` CLI that is actually the **podman-docker alias shim**
-   (`apt install podman-docker` provides it) — detected via `docker --version`.
-4. A `docker` CLI with no `/var/run/docker.sock` daemon while `podman` exists.
-5. A Docker daemon that is really `podman system service`.
-6. Otherwise: real Docker, or podman alone.
-
-`pixi run infra-doctor` prints the chosen runtime and the reason it was chosen.
-`pixi run infra-validate` renders the **prod + podman overlay** compose combo
-unconditionally — on a Docker-only dev machine too — so a compose file that
-would break on the production Podman host fails validation locally.
-
-Practical pairing per environment:
-
-| Environment | Runtime install | Notes |
-|---|---|---|
-| Dev laptop/server | Docker Engine + `docker-compose-v2` | everything works as-is |
-| Dev without Docker | `podman` + `podman-docker` + `docker-compose-v2` | enable `podman.socket` |
-| Prod | rootless Podman (see below) | same commands, same compose files |
-
-#### One-Time Rootless Podman Host Setup (Ubuntu / Debian)
+For local development on a laptop, install Docker Engine and `docker-compose-v2`. For production on Ubuntu or Debian with rootless Podman, run this one-time host setup:
 
 ```bash
 # 1. Install Podman, the docker CLI shim, and Docker Compose v2
-#    (remove legacy python docker-compose v1 / podman-compose 1.0.x if present)
 sudo apt remove -y docker-compose podman-compose 2>/dev/null || true
 sudo apt update && sudo apt install -y podman podman-docker docker-compose-v2
 
-# 2. Point Podman's compose provider to Docker Compose v2 and disable default ping_group_range sysctl
-#    (prevents `crun: write to /proc/sys/net/ipv4/ping_group_range: Invalid argument` under userns_mode: keep-id)
+# 2. Configure Compose provider and disable default ping_group_range sysctl
 mkdir -p ~/.config/containers
 cat <<'EOF' > ~/.config/containers/containers.conf
 [engine]
@@ -135,174 +86,238 @@ compose_providers = ["/usr/libexec/docker/cli-plugins/docker-compose"]
 default_sysctls = []
 EOF
 
-# 3. Enable rootless Podman socket and export DOCKER_HOST for your shell
+# 3. Enable the user Podman socket and export DOCKER_HOST
 systemctl --user enable --now podman.socket
 echo 'export DOCKER_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"' >> ~/.bashrc
 source ~/.bashrc
 
-# 4. Allow rootless ports 80/443 (nibmg-nginx), Redis memory overcommit, and Docker Hub short names
+# 4. Allow rootless ports 80/443, Redis memory overcommit, and Docker Hub short names
 sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80 vm.overcommit_memory=1
 echo "net.ipv4.ip_unprivileged_port_start=80" | sudo tee /etc/sysctl.d/99-podman-ports.conf
 echo "vm.overcommit_memory = 1" | sudo tee /etc/sysctl.d/99-redis.conf
 echo 'unqualified-search-registries = ["docker.io"]' | sudo tee /etc/containers/registries.conf.d/dockerhub.conf
 
-# 5. Verify (should report Podman + Docker Compose v2)
+# 5. Verify both tools respond
 podman --version && docker compose version
 ```
 
-*(Standard Docker Engine is also fully supported for local development — `infra/manage.sh` detects the runtime automatically and skips the rootless Podman overlay on Docker.)*
+### 2. Create and fill `infra/.env`
 
-### Development (HTTP only, port 80)
+Copy the template to `infra/.env`:
 
 ```bash
 cp infra/.env.example infra/.env
-# Edit infra/.env with secrets (set INFRA_ENV=dev, RYBBIT_BASE_URL=http://127.0.0.1)
+```
+
+Never commit `infra/.env`. Set these variables before you start the stack:
+
+- `INFRA_ENV`: Set to `dev` for HTTP on port 80, or `prod` for HTTPS on port 443.
+- `DOMAIN`: Public hostname (for example `research.nibmg.ac.in`).
+- `HOST_USER`, `HOST_UID`, `HOST_GID`: Leave `HOST_USER` empty to auto-detect your shell user, or set `HOST_UID` and `HOST_GID` to match the deploy user. `NGINX_UID` and `NGINX_GID` default to these values.
+- `RYBBIT_BASE_URL`: Origin only, with no `/analytics` suffix (use `http://127.0.0.1` in local dev, or `https://research.nibmg.ac.in` in prod).
+- `RYBBIT_NODE_ENV`: Set to `production` under HTTPS, or `development` when testing over plain HTTP on a LAN IP so session cookies work.
+- Secrets: Generate real values with `openssl rand -hex 32` for `RYBBIT_BETTER_AUTH_SECRET`, and strong passwords for `RYBBIT_POSTGRES_PASSWORD`, `RYBBIT_REDIS_PASSWORD`, `RYBBIT_CLICKHOUSE_PASSWORD`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY`.
+- MaxMind GeoIP (optional, `--profile geoip`): Set `GEOIPUPDATE_ACCOUNT_ID` and `GEOIPUPDATE_LICENSE_KEY`.
+
+### 3. Run preflight checks
+
+Run the doctor and validation checks before you start any container:
+
+```bash
+pixi run infra-doctor
+pixi run infra-validate
+```
+
+`infra-doctor` prints the detected runtime and the reason for that choice. It also checks free ports, DNS, disk space, sysctls, and SELinux labels. `infra-validate` renders dev, prod, and prod-plus-Podman Compose configs, checks `infra/portals.env` against every Nginx snippet, rejects public `0.0.0.0` binds, and checks for placeholder secrets.
+
+### 4. Start the stack
+
+For local development (HTTP on port 80):
+
+```bash
 pixi run infra-up-dev
 pixi run infra-status
 ```
 
-### Production (HTTPS on 443 + Let's Encrypt auto-renewal)
+For production (HTTPS on port 443 with Let's Encrypt):
 
 ```bash
-cp infra/.env.example infra/.env
-# Edit infra/.env with real secrets, INFRA_ENV=prod, DOMAIN=research.nibmg.ac.in,
-# RYBBIT_BASE_URL=https://research.nibmg.ac.in, RYBBIT_NODE_ENV=production
-
-# 1. Obtain initial Let's Encrypt cert (while port 80 is free) and install the deploy hook
+# 1. Obtain the initial certificate while port 80 is free
 sudo apt update && sudo apt install -y certbot
 sudo mkdir -p /var/www/certbot
 sudo certbot certonly --standalone -d research.nibmg.ac.in
+
+# 2. Install the Certbot deploy hook and copy certs into data/certs/
 pixi run infra-cert-setup
 
-# 2. Start production stack
+# 3. Start the production stack
 pixi run infra-up-prod
 pixi run infra-status-prod
 
-# 3. Switch Certbot to zero-downtime --webroot renewal & verify
+# 4. Switch Certbot to zero-downtime webroot renewal and test it
 sudo certbot certonly --webroot -w /var/www/certbot -d research.nibmg.ac.in --force-renewal
 sudo /etc/letsencrypt/renewal-hooks/deploy/sync-nibmg-certs.sh
 sudo certbot renew --dry-run
 ```
 
-Other helper tasks:
+## Maintenance
+
+### Shared infrastructure commands
+
+Run these commands from the repository root:
 
 ```bash
-pixi run infra-up            # Uses INFRA_ENV from infra/.env (defaults to dev)
-pixi run infra-down-dev      # Stop dev stack
-pixi run infra-down-prod     # Stop prod stack
-pixi run infra-sync-portals  # Sync portal Nginx snippets + maintenance pages & reload nibmg-nginx
-pixi run infra-sync-owner    # Re-sync data/ ownership if switching HOST_USER
-pixi run infra-cert-setup    # Install Certbot deploy hook & sync certs into data/certs/
-pixi run infra-validate      # Validate both dev & prod Compose configs (no secrets required)
+pixi run infra-up                  # Start using INFRA_ENV from infra/.env
+pixi run infra-down-dev            # Stop dev stack
+pixi run infra-down-prod           # Stop prod stack
+pixi run infra-status              # Show container status and health checks
+pixi run infra-status-prod         # Show prod container status and health checks
+pixi run infra-sync-portals        # Sync portal snippets and reload nibmg-nginx
+pixi run infra-sync-portals --prune # Also remove stale portal snippets
+pixi run infra-sync-owner          # Re-sync data/ and portals/*/data ownership
+pixi run infra-cert-setup          # Refresh Certbot hook and sync TLS certs
+pixi run infra-doctor              # Run host and runtime preflight checks
+pixi run infra-validate            # Validate Compose configs, ports, binds, and secrets
+pixi run infra-backup              # Back up Postgres, Gatus SQLite, and configs
 ```
 
-To also remove stale portal `.conf` files from `infra/nginx/portals.d/` (preserving shared `gatus.conf`, `rybbit.conf`, and `insacog-datahub.conf`):
+`pixi run infra-backup` writes a timestamped archive directory under `data/backups/`. It dumps Rybbit Postgres, copies Gatus SQLite, and tars configuration files. It skips ClickHouse event data.
+
+### Planned portal maintenance page
+
+Outer Nginx serves `infra/nginx/maintenance/<portal>.html` with HTTP 503 automatically if a portal returns `502`, `503`, or `504`.
+
+To put a portal into maintenance mode without stopping its containers or reloading Nginx:
 
 ```bash
-pixi run infra-sync-portals --prune
+# Enable maintenance mode
+touch infra/nginx/maintenance/<portal>.flag
+
+# Disable maintenance mode
+rm -f infra/nginx/maintenance/<portal>.flag
 ```
 
-## 4. Adding a New Portal
+### Persistent data directories
 
-The fast path:
+All persistent state lives under `data/` (gitignored):
+
+| Path | Service | Contents |
+| :--- | :--- | :--- |
+| `data/gatus/` | Gatus | `gatus.db` SQLite history |
+| `data/geoip/` | `geoipupdate` to `rybbit-backend` | `GeoLite2-City.mmdb` |
+| `data/certs/` | Certbot hook to `nibmg-nginx` | `fullchain.pem`, `privkey.pem` |
+| `data/rybbit/postgres/` | Rybbit Postgres | User and site metadata |
+| `data/rybbit/redis/` | Rybbit Redis | AOF persistence |
+| `data/rybbit/clickhouse/` | Rybbit ClickHouse | Analytics event store |
+| `data/nginx/logs/` | `nibmg-nginx` | `access.log`, `error.log` |
+| `data/rustfs/` | RustFS | Secondary S3 mirror data |
+| `data/backups/` | `infra-backup` | Timestamped backup snapshots |
+
+### Day-to-day portal lifecycle
+
+Manage individual portals from this repository without changing directories. Each command loads the portal's `.env` and applies `docker-compose.podman.yml` automatically on Podman:
+
+```bash
+pixi run portal-ls                       # List portals and container state
+pixi run portal-up <name>                # Start portal (add --build to rebuild)
+pixi run portal-logs <name>              # Follow container logs
+pixi run portal-restart <name>           # Restart portal containers
+pixi run portal-down <name>              # Stop portal containers
+pixi run portal-ps <name>                # Show portal container state
+pixi run portal-pull <name>              # Pull updated portal images
+pixi run portal-exec <name> <svc> sh     # Open a shell in a portal service
+```
+
+For instant code reload in development on any portal that includes a `docker-compose.dev.yml` overlay:
+
+```bash
+pixi run portal-up <name> --dev
+```
+
+This layers the portal's `docker-compose.dev.yml` so code edits take effect without rebuilding the image. Never pass `--dev` in production.
+
+## Add a new portal
+
+### Option A: Scaffold a new portal
+
+Run `portal-add` with the portal name and a free loopback port:
 
 ```bash
 pixi run portal-add <name> --port <loopback-port> [--path /<public-path>] [--image <image>]
 ```
 
-This creates `portals/<name>/` from `infra/templates/portal/` (compose file with a
-UID-pinned, read-only service + a one-shot init container; a rootless-Podman overlay;
-a host-Nginx snippet; a maintenance page), registers the port in `infra/portals.env`,
-and adds a Gatus endpoint. Replace the TODO service definition with the real one, then:
+This command performs four actions:
+
+1. Creates `portals/<name>/` from `infra/templates/portal/` (`docker-compose.yml`, `docker-compose.podman.yml`, `.env.example`, `.env`, `docker/nginx/host-nginx-snippet.conf`, and `maintenance/<name>.html`).
+2. Registers `<name>=<loopback-port>:/<public-path>` in `infra/portals.env`.
+3. Appends a health-check endpoint to `infra/gatus-config.yaml`.
+4. Prints the remaining setup steps.
+
+Next, edit `portals/<name>/docker-compose.yml` to replace the placeholder service with your real application, and check `portals/<name>/.env`. Then sync and validate:
 
 ```bash
-pixi run infra-sync-portals --prune && pixi run infra-validate && pixi run infra-status
+pixi run infra-sync-portals --prune
+pixi run infra-validate
+pixi run portal-up <name>
+pixi run infra-status
 ```
 
-If the portal repo already exists, clone it into `portals/<name>/`, set `HTTP_PORT` in
-its `.env`, and give it a `docker/nginx/host-nginx-snippet.conf` — `infra-sync-portals`
-renders and installs the snippet for you.
+### Option B: Onboard an existing portal repository
 
-### The dual-runtime contract (Docker for dev, rootless Podman for prod)
+1. Clone the portal repository into `portals/<name>/`.
+2. Add `<name>=<loopback-port>:/<public-path>` to `infra/portals.env`.
+3. Set `HTTP_PORT=<loopback-port>` in `portals/<name>/.env`.
+4. Make sure `portals/<name>/docker/nginx/host-nginx-snippet.conf` exists and proxies to `http://127.0.0.1:<loopback-port>`.
+5. Add a Gatus check in `infra/gatus-config.yaml` if needed.
+6. Run `pixi run infra-sync-portals && pixi run infra-validate`.
 
-Every portal must satisfy both runtimes with one set of compose files. The failure mode
-this prevents: something works on Docker, then fails on the production Podman host with
-`Permission denied`.
+### Option C: Temporary test portals
 
-1. **Bind only to `127.0.0.1`.** Never publish on `0.0.0.0`; only `nibmg-nginx` is public.
-2. **One UID.** Run with `user: "${PORTAL_UID:-1000}:${PORTAL_GID:-1000}"` from the
-   portal `.env`, matching the deploy user. `infra/manage.sh` defaults `NGINX_UID`/
-   `NGINX_GID` to `HOST_UID`/`HOST_GID` and hard-fails on rootless Podman if they
-   diverge — under `userns_mode: keep-id` the container runs *as* the deploy user, so a
-   mismatch makes the init container's `chown` fail in prod while working in dev.
-3. **Init container for data dirs.** A one-shot `*-init` service (`user: "0:0"`) creates
-   and chowns `./data` subdirectories. Never pre-create them as root on the host.
-4. **Podman overlay.** Every UID-pinned service gets `userns_mode: keep-id` in the
-   portal's `docker-compose.podman.yml` (`manage.sh` layers it automatically on Podman).
-5. **Read-only rootfs.** `read_only: true`, `cap_drop: ALL` (plus only the caps really
-   needed), `tmpfs` for scratch paths, `mem_limit`/`pids_limit` set.
-6. **Executable bits.** Never invoke a bind-mounted script as `./script.sh` — the exec
-   bit is lost by zips, Windows checkouts and some restores; call `bash script.sh`
-   (manage.sh and all pixi tasks do this). In Dockerfiles use `COPY --chmod=755`
-   instead of a separate `RUN chmod` (identical on both runtimes). Contributors on
-   Windows/macOS: `git update-index --chmod=+x scripts/foo.sh` before committing.
-7. **SELinux.** On an enforcing prod host, bind mounts need `container_file_t` labels —
-   `manage.sh` preflights this and prints the exact `chcon` remedy.
-
-### Managing a portal day to day
-
-All portal lifecycle commands run from this repo, against the portal's own
-compose project (its `.env` and rootless-Podman overlay are applied
-automatically):
+To test an image on a route right away:
 
 ```bash
-pixi run portal-ls                       # list portals + container state
-pixi run portal-up dbgenvoc              # start (add --build to rebuild a Dockerfile image)
-pixi run portal-logs dbgenvoc            # follow logs
-pixi run portal-restart dbgenvoc
-pixi run portal-down dbgenvoc
-pixi run portal-ps dbgenvoc              # container state
-pixi run portal-pull dbgenvoc            # pull newer images
-pixi run portal-exec dbgenvoc app sh     # shell into a service
+bash infra/manage.sh portal-temp mytest --port 8097 --image myregistry/mytest:latest --path /mytest
+```
 
-### Instant code reload in development (no image rebuild)
+This scaffolds the portal with a `.temporary` marker, registers its port, syncs Nginx, adds a Gatus check, and starts the container. `pixi run portal-ls` marks it in the `TEMP` column.
 
-dbGENVOC's production image freezes the PHP opcache
-(`opcache.validate_timestamps=0`) and bakes the code in — correct for prod,
-but it makes every code edit look like it needs a full rebuild. It doesn't:
-the base compose file already bind-mounts `./app` read-only into the
-container. The only blocker was the frozen opcache, so the dev overlay
-re-enables per-request revalidation:
+To stop, deregister, and remove a temporary portal:
 
 ```bash
-pixi run portal-up dbgenvoc_v1 --dev     # layers docker-compose.dev.yml
-# edit portals/dbgenvoc_v1/app/**  ->  reload the browser, change is live
+bash infra/manage.sh portal-temp-rm mytest --yes
 ```
 
-The overlay mounts `docker/php-dev.ini` as a last-wins conf.d override
-(`validate_timestamps=1`, `revalidate_freq=0`, `display_errors=On`).
-Never use `--dev` in production: it displays errors to visitors. Rebuild the
-image only for Dockerfile, extension, or dependency changes
-(`pixi run portal-up dbgenvoc_v1 --build`).
-```
+`portal-temp-rm` refuses to delete any portal that lacks the `.temporary` marker unless you pass `--force`.
 
-Shared infrastructure (outer Nginx, Rybbit, Gatus, RustFS) keeps using the
-`infra-*` tasks from Section 3.
+### Option D: Add a port to an existing portal
 
-### Temporary portals: test an app on a pre-declared route
+If an existing portal needs a second backend port (such as a separate API or worker route):
 
-Spin up a throwaway portal that is instantly live on a route you name in
-advance (e.g. try a future data-hub build under `/insacog-datahub-dev/`):
+1. Pick an unused loopback port not listed in `infra/portals.env`.
+2. Add `<name>-<component>=<port>:/<public-path>` to `infra/portals.env`.
+3. Publish `127.0.0.1:<port>:<container-port>` in `portals/<name>/docker-compose.yml` and set the port variable in `portals/<name>/.env`.
+4. Add a `location /<public-path>` block proxying to `http://127.0.0.1:<port>` in `portals/<name>/docker/nginx/host-nginx-snippet.conf`.
+5. Run `pixi run infra-sync-portals && pixi run infra-validate`, then run `pixi run portal-up <name>`.
 
-```bash
-pixi run portal-temp mytest --port 8097 --image myregistry/mytest:latest --path /mytest
-# route is reserved and served immediately: snippet synced, port registered,
-# Gatus checks the route root. Iterate by pushing new images and
-# pixi run portal-restart mytest.
-pixi run portal-temp-rm mytest --yes      # stop, deregister, delete
-```
+### Dual-runtime portal contract
 
-Temp portals use the full dual-runtime scaffold (loopback-only bind, UID
-pinning, read-only rootfs, podman overlay) — a test portal cannot weaken the
-contract. `portal-ls` flags them in the TEMP column. `portal-temp-rm` refuses
-to touch a portal without the `.temporary` marker unless you pass `--force`.
+Every portal under `portals/` must follow these seven rules so it runs identically on Docker (dev) and rootless Podman (prod):
+
+1. Bind published ports to `127.0.0.1` only.
+2. Run app containers as `${PORTAL_UID:-1000}:${PORTAL_GID:-1000}` matching the host deploy user.
+3. Create and `chown` `./data` subdirectories inside a one-shot `*-init` service (`user: "0:0"`), never as root on the host.
+4. Include `docker-compose.podman.yml` with `userns_mode: keep-id` on every UID-pinned service.
+5. Set `read_only: true`, `cap_drop: [ALL]`, `tmpfs` for writable scratch paths, `mem_limit`, and `pids_limit`.
+6. Invoke bind-mounted scripts with `bash script.sh` rather than `./script.sh`, and use `COPY --chmod=755` in Dockerfiles.
+7. Label bind-mounted directories with `container_file_t` on SELinux-enforcing hosts (`infra-doctor` prints the `chcon` command if needed).
+
+## Add a new bucket
+
+RustFS stores object buckets under `buckets/` and serves them at `/<bucket-name>/` on the root origin.
+
+1. Open `/rustfs/console/` and sign in with `S3_ACCESS_KEY` and `S3_SECRET_KEY` from `infra/.env`.
+2. Create a bucket ending in `-bucket` (for example `oraraksha-bucket`). Never create raw directories under `buckets/` by hand.
+3. Upload files in the Console, or sync from the host with `rclone` against `http://127.0.0.1:9000` (path-style).
+4. Keep buckets private by default (use presigned URLs for temporary access). For public downloads, set an `s3:GetObject` policy on `arn:aws:s3:::<bucket-name>/*`.
+
+To enforce the `-bucket` convention in the Console, create a scoped IAM user policy in `/rustfs/console/` that limits `s3:CreateBucket` to `arn:aws:s3:::*-bucket`.

@@ -167,18 +167,6 @@ endpoints:
       - "[STATUS] == 200"
       - "[BODY].status == ok"
 
-  - name: OraRaksha (Resources Bucket)
-    group: OraRaksha
-    url: "http://host.docker.internal/oraraksha-s3/SHA256SUMS"
-    interval: 60s
-    headers:
-      User-Agent: "Gatus/1.0"
-    client:
-      timeout: 10s
-      insecure: true
-    conditions:
-      - "[STATUS] == 200"
-
   # ---------------------------------------------------------------------------
   # Shared Infrastructure — Rybbit Analytics
   # ---------------------------------------------------------------------------
