@@ -10,6 +10,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/rclone-1.76.0-h519d9b9_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/uv-0.13.12-he663f3b_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.6.0-h5c3369b_0.conda
 packages:
@@ -71,6 +72,13 @@ packages:
   license_family: Other
   size: 63713
   timestamp: 1785362952714
+- conda: https://conda.anaconda.org/conda-forge/linux-64/rclone-1.76.0-h519d9b9_1.conda
+  sha256: 3d2095907c415b40f0d10fe1aaf6422ec9d42b4f29a34163b8060db9a7eab452
+  md5: 54f6e29ceed7013a3c22500d8153ee2d
+  license: MIT
+  license_family: MIT
+  size: 25438174
+  timestamp: 1795269110393
 - conda: https://conda.anaconda.org/conda-forge/linux-64/uv-0.13.12-he663f3b_0.conda
   sha256: bf513e2570f5283d02d12c9f75f8a5cff9142c59a77cbb63c4936c0aa900a818
   md5: e1b1847b7b258be2b91dfefbd2b634b9

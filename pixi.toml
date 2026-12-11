@@ -36,3 +36,4 @@ portal-ls = "bash infra/manage.sh portal ls"
 
 [dependencies]
 uv = ">=0.13.12,<0.14"
+rclone = ">=1.76.0,<2"

@@ -37,7 +37,6 @@ Replace this placeholder with a concise description of what this project does, w
 - Naming convention for root-origin routing: portals use lowercase bare routes without -bucket (never analytics, status, rustfs, iceberg, privacy); RustFS buckets always end in -bucket (e.g. oraraksha-bucket) and can be enforced via scoped IAM policies limiting s3:CreateBucket to... [README.md]
 
 ## Notes
-- NC-SPARK database.sqlite3 has hg_tilesets rows with absolute paths from its older checkout under Noncoding_Project_Work/NC_SPARK; deployment preparation seeds only static hg_tilesets records, rewrites paths to /app/database/tilesets, and excludes user/session/upload data.
 - New feature: feat(nginx): serve /privacy page and sync oraraksha + clickhouse low-memory infra updates [infra/nginx/landing/index.html]
 - New feature: feat(nginx): serve /privacy page and sync oraraksha + clickhouse low-memory infra updates [infra/nginx/landing/index.html]
 - README.md rewritten: containerized nibmg-nginx is the only deployment path (top-level nginx/ removed), port table generated from infra/portals.env, portal-add fast path + 7-point dual-runtime contract, runtime matrix & podman-docker shim guidance, day-to-day portal commands, and dev-reload section. [README.md]
@@ -47,22 +46,23 @@ Replace this placeholder with a concise description of what this project does, w
 - Raised shared Nginx perip limit_req_zone from 30r/m to 20r/s in infra/nginx/nginx.conf because 30r/m (0.5 r/s) caused 503s on SPA chunk bursts (/analytics, /rustfs/console/, /status/). Also created missing ClickHouse 'analytics' database so nibmg-rybbit-backend starts cleanly. [infra/nginx/nginx.conf]
 - Fixed RustFS Console errors behind nibmg-nginx: added map $http_upgrade $connection_upgrade in infra/nginx/nginx.conf (fixes 426 Upgrade Required on POST /rustfs/admin/v4/*), raised /rustfs/ burst=200 and connperip=60 (fixes 503 on Next.js RSC/chunk prefetches), and routed S3 requests on /... [infra/nginx/portals.d/rustfs.conf]
 - Added /iceberg/ route in rustfs.conf and fallback location / in main.dev.conf/main.prod.conf forwarding AWS4-HMAC-SHA256-signed S3 bucket requests (e.g. /<bucket>/) to 127.0.0.1:9000 while returning 404 for unknown paths. [infra/nginx/main.dev.conf]
+- New feature: feat(infra): standardize port series, expose RustFS Console/S3, and update docs [infra/manage.sh]
 
 ## Key files
 - `infra/manage.sh`
 - `infra/docker-compose.yml`
 - `README.md`
-- `manage.sh`
 - `infra/nginx/main.prod.conf`
-- `infra/portals.env`
-- `infra/nginx/main.conf`
+- `manage.sh`
 - `infra/gatus-config.yaml`
 - `infra/nginx/main.dev.conf`
+- `infra/portals.env`
 - `infra/.env.example`
-- `infra/.env`
+- `infra/nginx/main.conf`
 - `CLAUDE.md`
-- `infra/nginx/nginx.conf`
 - `infra/nginx/landing/index.html`
+- `infra/.env`
+- `infra/nginx/nginx.conf`
 - `infra/nginx/portals.d/rustfs.conf`
 - `main.dev.conf/main.prod.conf`
 - `nginx/main.conf`

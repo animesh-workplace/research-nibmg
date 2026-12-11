@@ -42,6 +42,7 @@ data/
 # Machine-specific local AI agent hook configs (contain absolute host paths)
 .claude/
 .codex/
+.vscode/
 
 .projectmem/events.jsonl
 .projectmem/watch.pid
