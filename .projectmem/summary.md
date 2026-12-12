@@ -38,7 +38,6 @@ Replace this placeholder with a concise description of what this project does, w
 
 ## Notes
 - New feature: feat(nginx): serve /privacy page and sync oraraksha + clickhouse low-memory infra updates [infra/nginx/landing/index.html]
-- New feature: feat(nginx): serve /privacy page and sync oraraksha + clickhouse low-memory infra updates [infra/nginx/landing/index.html]
 - README.md rewritten: containerized nibmg-nginx is the only deployment path (top-level nginx/ removed), port table generated from infra/portals.env, portal-add fast path + 7-point dual-runtime contract, runtime matrix & podman-docker shim guidance, day-to-day portal commands, and dev-reload section. [README.md]
 - Rewrote README.md in STE80 style covering initial setup, maintenance, adding portals/ports/buckets, and full public & internal port tables (ste_check.py: 0 findings). [README.md]
 - Aligned individual portal .env, .env.example, and compose ports (dbgenvoc_v1=8000, fibroscape=8001, insacog-datahub=8002, oraraksha=8003/8004, nc-spark=8005) and synced infra/.env and portals/dbgenvoc_v1/.env keys with their .env.example templates (manage.sh validate exited 0). [infra/.env.example]
@@ -47,6 +46,7 @@ Replace this placeholder with a concise description of what this project does, w
 - Fixed RustFS Console errors behind nibmg-nginx: added map $http_upgrade $connection_upgrade in infra/nginx/nginx.conf (fixes 426 Upgrade Required on POST /rustfs/admin/v4/*), raised /rustfs/ burst=200 and connperip=60 (fixes 503 on Next.js RSC/chunk prefetches), and routed S3 requests on /... [infra/nginx/portals.d/rustfs.conf]
 - Added /iceberg/ route in rustfs.conf and fallback location / in main.dev.conf/main.prod.conf forwarding AWS4-HMAC-SHA256-signed S3 bucket requests (e.g. /<bucket>/) to 127.0.0.1:9000 while returning 404 for unknown paths. [infra/nginx/main.dev.conf]
 - New feature: feat(infra): standardize port series, expose RustFS Console/S3, and update docs [infra/manage.sh]
+- Fixed Anubis PoW 404 on /<portal>/.within.website/ by changing location ~ /\. to location ~ /\.(?!within\.website) in main.dev.conf and main.prod.conf (regex dotfile-deny was beating prefix portal locations while still blocking /.env and /<portal>/.env). [infra/nginx/main.dev.conf]
 
 ## Key files
 - `infra/manage.sh`
@@ -54,21 +54,21 @@ Replace this placeholder with a concise description of what this project does, w
 - `README.md`
 - `infra/nginx/main.prod.conf`
 - `manage.sh`
-- `infra/gatus-config.yaml`
 - `infra/nginx/main.dev.conf`
+- `infra/gatus-config.yaml`
 - `infra/portals.env`
 - `infra/.env.example`
 - `infra/nginx/main.conf`
 - `CLAUDE.md`
 - `infra/nginx/landing/index.html`
 - `infra/.env`
+- `main.prod.conf`
+- `main.dev.conf`
 - `infra/nginx/nginx.conf`
 - `infra/nginx/portals.d/rustfs.conf`
 - `main.dev.conf/main.prod.conf`
 - `nginx/main.conf`
 - `nginx/portals.d/dbgenvoc.conf`
-- `portals/dbgenvoc_v1/.env`
-- `Next.js`
 
 ## Open questions
 - None logged yet.

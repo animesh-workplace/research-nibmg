@@ -1,0 +1,34 @@
+User-agent: *
+Allow: /
+Allow: /privacy/
+Allow: /dbgenvoc/
+Allow: /fibroscape/
+Allow: /insacog/
+Allow: /nc-spark/
+Allow: /oraraksha/
+
+# Private, authenticated, user-job, API, and demo routes
+Disallow: /dbgenvoc/auth/
+Disallow: /dbgenvoc/api/
+Disallow: /dbgenvoc/results.php
+Disallow: /fibroscape/api/
+Disallow: /fibroscape/violin_plot_demo
+Disallow: /insacog/api/
+Disallow: /insacog/wsa/
+Disallow: /insacog/login
+Disallow: /insacog/my_data
+Disallow: /insacog/upload
+Disallow: /nc-spark/api/
+Disallow: /nc-spark/analysis/
+Disallow: /nc-spark/upload
+Disallow: /oraraksha/api/
+Disallow: /oraraksha/projects/
+
+# Internal operations & storage endpoints
+Disallow: /status/
+Disallow: /analytics/
+Disallow: /analytics
+Disallow: /rustfs/
+Disallow: /iceberg/
+
+Sitemap: https://research.nibmg.ac.in/sitemap.xml

@@ -192,7 +192,7 @@ endpoints:
     conditions:
       - "[STATUS] == 200"
 
-  - name: RustFS (S3 Mirror)
+  - name: RustFS (S3 Console)
     group: Shared Infrastructure
     url: "http://rustfs:9000/health"
     interval: 60s
